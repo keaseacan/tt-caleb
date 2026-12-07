@@ -19,16 +19,16 @@ module fusb302_host #(
     input wire [31:0] tx_object,
     output reg tx_done, tx_error, reset_event,
     output reg rx_valid,
-    output reg [4:0] rx_type,
-    output reg [2:0] rx_count,
-    output reg [4:0] capabilities,
+    output wire [4:0] rx_type,
+    output wire [2:0] rx_count,
+    output wire [4:0] capabilities,
     output reg [14:0] positions
 );
     localparam INIT=0, WAIT_VBUS=1, SCAN1=2, SETTLE1=3, READ1=4,
       SCAN2=5, SETTLE2=6, READ2=7, SELECT_CC=8, ENABLE_PD=9,
       RESET_PD=10, IDLE=11, POLL=12, RX_HEADER=13, RX_BODY=14,
       TX_FRAME=15, HARD_RESET=16, FAILED=17;
-    reg [4:0] state;
+    (* fsm_encoding="binary" *) reg [4:0] state;
     reg [3:0] init_step;
     reg launched, bus_go, bus_read;
     reg [7:0] bus_reg, bus_write;
@@ -46,21 +46,28 @@ module fusb302_host #(
     reg rx_seen;
     reg [15:0] out_header, in_header;
     reg [31:0] out_object;
-    reg [23:0] object_shift;
+    reg current_low_ge, current_ok, pdo_known;
+    reg [2:0] pdo_index;
     reg out_has_data;
     reg [7:0] token;
-    reg [4:0] caps_work;
-    reg [14:0] pos_work;
-    wire [31:0] completed_object = {bus_data,object_shift[23:0]};
     wire [4:0] payload_bytes = {in_header[14:12],2'b00};
     wire valid_packet = token[7:5]==3'b111 && !in_header[15] && in_header[8];
     wire soft_reset = in_header[14:12]==0 && in_header[4:0]==13;
     wire duplicate = rx_seen && last_rx_id==in_header[11:9] && !soft_reset;
     wire is_goodcrc = in_header[14:12]==0 && in_header[4:0]==1;
+    wire source_caps = valid_packet && !duplicate &&
+        in_header[4:0]==1 && in_header[14:12]!=0;
+    // The header stays stable until the next packet; rx_valid qualifies it.
+    assign rx_type=in_header[4:0];
+    assign rx_count=in_header[14:12];
+    genvar slot;
+    generate for(slot=0;slot<5;slot=slot+1) begin: offer_valid
+        assign capabilities[slot]=positions[slot*3 +: 3]!=0;
+    end endgenerate
     assign tx_ready = state==IDLE && (!in_flight || tx_type==31) && !poll_due && !launched;
 
     i2c_register #(.CLK_HZ(CLK_HZ),.I2C_HZ(I2C_HZ)) registers (
-        .clk(clk),.rst(rst),.go(bus_go),.read_transaction(bus_read),
+        .clk(clk),.rst(rst),.tick_ms(tick_ms),.go(bus_go),.read_transaction(bus_read),
         .register_address(bus_reg),.length(bus_length),.write_data(bus_write),
         .index(bus_index),.read_index(read_index),.read_data(bus_data),
         .read_valid(bus_read_valid),.busy(bus_busy),.done(bus_done),.error(bus_error),
@@ -121,18 +128,69 @@ module fusb302_host #(
         state==ENABLE_PD || state==RESET_PD || state==POLL || state==RX_HEADER ||
         state==RX_BODY || state==TX_FRAME || state==HARD_RESET;
 
+    // Transaction data is overwritten before use; only the control state needs
+    // reset. Avoid distributing reset through every byte/header data register.
+    always @(posedge clk) begin
+        if(bus_read_valid) begin
+            if(state==WAIT_VBUS || state==READ1 || state==READ2) status0<=bus_data;
+            if(state==POLL) case(read_index)
+                0: interrupt_a<=bus_data;
+                2: status0<=bus_data;
+                3: status1<=bus_data;
+                4: interrupt_main<=bus_data;
+                default: begin end
+            endcase
+            if(state==RX_HEADER) case(read_index)
+                0: token<=bus_data;
+                1: in_header[7:0]<=bus_data;
+                2: in_header[15:8]<=bus_data;
+                default: begin end
+            endcase
+            if(state==RX_BODY && source_caps && read_index<{1'b0,payload_bytes}) begin
+                case(read_index[1:0])
+                    0: current_low_ge<=bus_data>=REQUEST_CURRENT[7:0];
+                    1: begin
+                        current_ok<=bus_data[1:0]>REQUEST_CURRENT[9:8] ||
+                            (bus_data[1:0]==REQUEST_CURRENT[9:8] && current_low_ge);
+                        // The low six voltage bits distinguish our five values.
+                        pdo_known<=1;
+                        case(bus_data[7:2])
+                            36: pdo_index<=0;
+                            52: pdo_index<=1;
+                            48: pdo_index<=2;
+                            44: pdo_index<=3;
+                            16: pdo_index<=4;
+                            default: begin pdo_index<=0; pdo_known<=0; end
+                        endcase
+                    end
+                    2: case(pdo_index)
+                        0: pdo_known<=pdo_known && bus_data[3:0]==1;
+                        1: pdo_known<=pdo_known && bus_data[3:0]==2;
+                        2: pdo_known<=pdo_known && bus_data[3:0]==3;
+                        3: pdo_known<=pdo_known && bus_data[3:0]==4;
+                        4: pdo_known<=pdo_known && bus_data[3:0]==6;
+                        default: pdo_known<=0;
+                    endcase
+                    default: begin end
+                endcase
+            end
+        end
+        if(state==IDLE && !launched && attached && !poll_due && tx_valid && tx_ready) begin
+            out_has_data<=tx_has_data; out_object<=tx_object;
+            out_header<={1'b0,2'b00,tx_has_data,
+                (tx_reset_ids ? 3'b000 : message_id),1'b0,2'b01,1'b0,tx_type};
+        end
+    end
+
     always @(posedge clk) begin
         bus_go<=0; tx_done<=0; tx_error<=0; rx_valid<=0; reset_event<=0;
         if(rst) begin
             state<=INIT; init_step<=0; launched<=0; bus_go<=0;
             attached<=0; orientation_cc2<=0; fault<=0;
-            status0<=0; status1<=0; interrupt_a<=0; interrupt_main<=0;
             cc1_present<=0; candidate_valid<=0; candidate_cc2<=0; attach_age<=0;
             settle<=0; poll_due<=0; in_flight<=0; tx_age<=0;
             message_id<=0; last_rx_id<=0; rx_seen<=0;
-            out_header<=0; in_header<=0; out_object<=0; object_shift<=0;
-            out_has_data<=0; token<=0; caps_work<=0; pos_work<=0;
-            rx_type<=0; rx_count<=0; capabilities<=0; positions<=0;
+            positions<=0;
         end else begin
             if(tick_ms) begin
                 poll_due<=1;
@@ -140,39 +198,17 @@ module fusb302_host #(
                 if(in_flight && tx_age<20) tx_age<=tx_age+1'b1;
                 if(settle!=0) settle<=settle-1'b1;
             end
-            if(bus_read_valid) begin
-                if(state==WAIT_VBUS || state==READ1 || state==READ2) status0<=bus_data;
-                if(state==POLL) case(read_index)
-                    0: interrupt_a<=bus_data;
-                    2: status0<=bus_data;
-                    3: status1<=bus_data;
-                    4: interrupt_main<=bus_data;
+            if(bus_read_valid && state==RX_BODY && source_caps &&
+                read_index<{1'b0,payload_bytes} && read_index[1:0]==3 &&
+                bus_data[7:6]==0 && current_ok && pdo_known) begin
+                case(pdo_index)
+                    0: positions[2:0]<=read_index[4:2]+3'd1;
+                    1: positions[5:3]<=read_index[4:2]+3'd1;
+                    2: positions[8:6]<=read_index[4:2]+3'd1;
+                    3: positions[11:9]<=read_index[4:2]+3'd1;
+                    4: positions[14:12]<=read_index[4:2]+3'd1;
                     default: begin end
                 endcase
-                if(state==RX_HEADER) case(read_index)
-                    0: token<=bus_data;
-                    1: in_header[7:0]<=bus_data;
-                    2: in_header[15:8]<=bus_data;
-                    default: begin end
-                endcase
-                if(state==RX_BODY && read_index<{1'b0,payload_bytes}) begin
-                    case(read_index[1:0])
-                        0: object_shift[7:0]<=bus_data;
-                        1: object_shift[15:8]<=bus_data;
-                        2: object_shift[23:16]<=bus_data;
-                        3: begin
-                            if(completed_object[31:30]==0 && completed_object[9:0]>=REQUEST_CURRENT)
-                                case(completed_object[19:10])
-                                    100: begin caps_work[0]<=1; pos_work[2:0]<=read_index[4:2]+3'd1; end
-                                    180: begin caps_work[1]<=1; pos_work[5:3]<=read_index[4:2]+3'd1; end
-                                    240: begin caps_work[2]<=1; pos_work[8:6]<=read_index[4:2]+3'd1; end
-                                    300: begin caps_work[3]<=1; pos_work[11:9]<=read_index[4:2]+3'd1; end
-                                    400: begin caps_work[4]<=1; pos_work[14:12]<=read_index[4:2]+3'd1; end
-                                    default: begin end
-                                endcase
-                        end
-                    endcase
-                end
             end
             if(transaction_state && !launched && !bus_busy && !bus_go) begin
                 bus_go<=1; launched<=1;
@@ -224,15 +260,17 @@ module fusb302_host #(
                         else state<=IDLE;
                     end
                 end
-                RX_HEADER: begin caps_work<=0; pos_work<=0; state<=RX_BODY; end
+                RX_HEADER: begin
+                    // Build the new offer in place. The policy only consumes it
+                    // when rx_valid is asserted after the complete packet.
+                    if(source_caps) positions<=0;
+                    state<=RX_BODY;
+                end
                 RX_BODY: begin
                     if(valid_packet && !duplicate && !is_goodcrc) begin
-                        rx_valid<=1; rx_type<=in_header[4:0]; rx_count<=in_header[14:12];
+                        rx_valid<=1;
                         if(soft_reset) begin rx_seen<=0; message_id<=0; in_flight<=0; end
                         else begin rx_seen<=1; last_rx_id<=in_header[11:9]; end
-                        if(in_header[4:0]==1 && in_header[14:12]!=0) begin
-                            capabilities<=caps_work; positions<=pos_work;
-                        end
                     end
                     state<=IDLE; poll_due<=1;
                 end
@@ -250,9 +288,6 @@ module fusb302_host #(
                     if(poll_due) state<=WAIT_VBUS;
                 end else if(poll_due) state<=POLL;
                 else if(tx_valid && tx_ready) begin
-                    out_has_data<=tx_has_data; out_object<=tx_object;
-                    out_header<={1'b0,2'b00,tx_has_data,
-                        (tx_reset_ids ? 3'b000 : message_id),1'b0,2'b01,1'b0,tx_type};
                     if(tx_reset_ids) begin message_id<=0; rx_seen<=0; end
                     state<=tx_type==31 ? HARD_RESET : TX_FRAME;
                 end
@@ -262,5 +297,5 @@ module fusb302_host #(
     // Reserved/status bits intentionally not consumed by this sink-only host.
     wire _unused = &{status0[6:2],status1[7:6],status1[3:0],interrupt_a[7:6],
         interrupt_a[1],interrupt_main[7:2],interrupt_main[0],in_header[7:5],
-        token[4:0],completed_object[29:20],1'b0};
+        token[4:0],1'b0};
 endmodule

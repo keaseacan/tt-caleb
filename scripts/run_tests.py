@@ -15,10 +15,10 @@ def main() -> None:
     build = root / "build"
     build.mkdir(exist_ok=True)
     sources = sorted((root / "src").glob("*.v"))
-    for bench in ("policy", "system"):
+    for bench in ("policy", "system", "production"):
         image = build / f"{bench}.vvp"
         tests = [root / "test" / f"tb_{bench}.v"]
-        if bench == "system":
+        if bench in ("system", "production"):
             tests.append(root / "test" / "fusb302_model.v")
         subprocess.run(
             [args.iverilog, "-g2012", "-s", f"tb_{bench}", "-o", str(image),

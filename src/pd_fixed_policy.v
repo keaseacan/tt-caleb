@@ -23,7 +23,7 @@ module pd_fixed_policy #(
     output reg contract_valid, error,
     output reg [2:0] selected,
     output wire busy,
-    output reg [3:0] state
+    (* fsm_encoding="binary" *) output reg [3:0] state
 );
     localparam DETACHED=0, WAIT_CAPS=1, BUILD_REQUEST=2, SEND_REQUEST=3,
         WAIT_ACCEPT=4, WAIT_READY=5, READY=6, SEND_RESET=7, RESET_WAIT=8, FAILED=9;

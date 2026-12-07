@@ -2,7 +2,9 @@
 `default_nettype none
 // Independent behavioural I2C slave + fixed-PDO charger. This is a simulation
 // model, not an analog model or a USB-IF compliance test.
-module fusb302_model(
+module fusb302_model #(
+    parameter integer CLK_HZ=1000000
+)(
     input wire clk, physical_attach, cc2_orientation,
     input wire acknowledge, reject_next, fail_next,
     inout wire scl, sda,
@@ -134,12 +136,12 @@ module fusb302_model(
                 end
                 if(address_value==8'h0c && value[1]) begin
                     head=0; tail=0; interrupt_a=0;
-                    if(physical_attach && registers[3][2]) delay_caps=2000;
+                    if(physical_attach && registers[3][2]) delay_caps=CLK_HZ/500;
                 end
                 if(address_value==9 && value[6]) begin
                     hard_reset_count=hard_reset_count+1;
                     head=0; tail=0; interrupt_a=8'h08; expected_sink_id=0; source_id=0;
-                    source_contract=0; delay_caps=20000;
+                    source_contract=0; delay_caps=CLK_HZ/50;
                 end
             end
         end
@@ -174,7 +176,7 @@ module fusb302_model(
             delay_caps=delay_caps-1;
             if(delay_caps==0 && physical_attach && !source_contract && registers[3][2]) begin
                 source_capabilities;
-                delay_caps=20000; // A real source repeats capabilities until a contract.
+                delay_caps=CLK_HZ/50; // Repeat every 20 ms until a contract.
             end
         end
     end
