@@ -12,7 +12,7 @@ def main() -> None:
     parser.add_argument('--primitives',type=Path,required=True)
     parser.add_argument('--iverilog',default='iverilog')
     parser.add_argument('--vvp',default='vvp')
-    parser.add_argument('--bench',choices=['husb_production','husb_pps_production'],default='husb_production')
+    parser.add_argument('--bench',choices=['husb_production','husb_pps_production','husb_combined_production'],default='husb_production')
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
     build=root/'build'

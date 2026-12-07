@@ -1,4 +1,4 @@
-# PPS board connections
+# PPS and AVS24 board connections
 
 The HUSB238A handles USB-C/PD. The ASIC captures DIP settings, controls I2C,
 checks contract/voltage status and gates an external load switch. This is a
@@ -17,14 +17,14 @@ from the accepted fixed-PDO build and the five-switch AVS alternative.
 | uio[3] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
 | uio[4] | LOAD_EN | Downstream power-switch enable, external pull-down |
 | uio[5] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high, defined logic level |
-| uio[6] | PPS_MODE | High: PPS; low: fixed PDO. Strap or switch, hold stable through capture |
+| uio[6] | MODE | High: PPS; low: fixed/AVS. Strap or switch, hold stable through capture |
 | uio[7] | ACK | APPLY captured; high until debounced release |
 | uo[0] | READY | Internal contract qualified; can accept a nonzero target |
 | uo[1] | REJECT | Last capture failed local validation or was busy |
 | uo[2] | ERROR | Latched protocol, bus or external fault |
 | uo[3] | WAITING | No qualified internal contract, no error |
 | uo[4] | PPS_ACTIVE | Qualified PPS with downstream load enabled |
-| uo[5] | Reserved | Always low |
+| uo[5] | AVS_ACTIVE | Qualified AVS with downstream load enabled |
 | uo[6] | LOAD_ON | Mirror of LOAD_EN |
 | uo[7] | ATTACHED | Last polled attachment state |
 | clk | Clock | 10 MHz |
@@ -55,11 +55,11 @@ The HUSB238A provides Rd internally; do not add duplicate CC pull-downs.
 
 ## Power, measurement and faults
 
-- Independently protect and current-limit the power path. PPS requests 1 A;
+- Independently protect and current-limit the power path. PPS and AVS request 1 A;
   fixed-mode >=1 A checks qualify capacity while HUSB238A chooses RDO current.
 - HUSB238A may autonomously negotiate a higher startup VBUS before the ASIC
   selects 5 V. The controller can also survive reset in an earlier EPR contract.
-  Rate all upstream components and protect for these cases; 21 V requested
+  Rate all upstream components and protect for these cases; 24 V requested
   maximum is not a physical overvoltage clamp.
 - LOAD_EN stays low during reset, deselection, unqualified startup/transitions,
   invalid/OFF inputs and faults. Raw HUSB_FAULT high/FAULT_N low inhibits it
@@ -74,3 +74,5 @@ Use the carrier's stable supply for first tests. A self-powered board needs
 a regulator surviving PD resets/startup VBUS, clock and project selection.
 Complete schematic/protection/rating/layout review before PCB ordering.
 Use a PD analyzer, calibrated meter, scope and electronic load for validation.
+
+See [combined mode encoding and transition rules](combined-candidate.md).

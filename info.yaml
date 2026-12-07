@@ -1,8 +1,8 @@
 project:
-  title: "Eight-switch PPS voltage selector"
+  title: "PPS and 24 V AVS selector"
   author: "Caleb"
   discord: ""
-  description: "Eight-switch 3.3-21 V PPS and fixed-PDO selector for HUSB238A"
+  description: "Eight-switch PPS 3.3-21 V and EPR AVS 15-24 V selector for HUSB238A"
   language: "Verilog"
   clock_hz: 10000000
   tiles: "1x1"
@@ -27,7 +27,7 @@ pinout:
   uo[2]: "ERROR"
   uo[3]: "WAITING"
   uo[4]: "PPS_ACTIVE"
-  uo[5]: "Reserved (low)"
+  uo[5]: "AVS_ACTIVE"
   uo[6]: "LOAD_ON"
   uo[7]: "ATTACHED"
   uio[0]: "SCL (open drain)"
@@ -36,6 +36,6 @@ pinout:
   uio[3]: "FAULT_N (active low)"
   uio[4]: "LOAD_EN"
   uio[5]: "HUSB_FAULT (active high)"
-  uio[6]: "PPS_MODE (1 PPS, 0 fixed)"
+  uio[6]: "MODE (1 PPS, 0 fixed/AVS)"
   uio[7]: "ACK"
 yaml_version: 6

@@ -66,7 +66,7 @@ module husb238a_model #(
                     if(!enabled || !device_attached || ams_age!=0 || stall)
                         $fatal(1,"model: invalid or busy HUSB238A command");
                     if(registers[8'h0d]!=0 || registers[8'h0e]!=8'h24 ||
-                       registers[8'h0f]!=8'h47 || registers[8'h21]!=21)
+                       registers[8'h0f]!=8'h4f || registers[8'h21]!=21 || registers[8'h22]!=24)
                         $fatal(1,"model: missing HUSB238A candidate initialization");
                     ams_age=CLK_HZ/125; // 8 ms until contract register changes.
                     completion_rejected=reject_next;
@@ -78,7 +78,7 @@ module husb238a_model #(
                                 requested_mv={registers[8'h20][7],registers[8'h1e]}*100;
                                 source_max_v=20+epr_avs_caps[6:2];
                                 if(!epr_mode || !epr_caps_ready || !epr_avs_caps[7] ||
-                                   requested_mv<15000 || requested_mv>28000 ||
+                                   requested_mv<15000 || requested_mv>24000 ||
                                    requested_mv>source_max_v*1000 || requested_mv%1000!=0 ||
                                    registers[8'h20][6:0]!=20 || registers[8'h19][2:0]!=0 ||
                                    requested_mv>epr_avs_pdp*1000)
@@ -98,14 +98,14 @@ module husb238a_model #(
                                 // A fixed SPR PDO may be requested while EPR
                                 // mode remains active (using EPR_Request).
                                 if(selected<1 || selected>5 || !source_caps[selected-1] ||
-                                   registers[8'h19][2:0]!=0 || (selected==2 && nine_current<10))
+                                   registers[8'h19][2:0]!=0 || (selected==1 && five_current<10) || (selected==2 && nine_current<10))
                                     $fatal(1,"model: unsupported HUSB238A fixed selection");
                                 target_code={1'b0,selected[2:0]}; target_voltage=volts(target_code); target_mv=target_voltage*1000;
                             end
                             request_count=request_count+1;
                         end
                         8'h19: begin
-                            if(epr_mode || !epr_capable || contract_code<1 || contract_code>5)
+                            if(epr_mode || !epr_capable || contract_code<1 || contract_code>5 || actual_volts>20 || voltage_age!=0)
                                 $fatal(1,"model: EPR entry without a suitable SPR contract");
                             command_kind=1; entry_count=entry_count+1;
                             if(!allow_entry) completion_rejected=1;
@@ -180,7 +180,7 @@ module husb238a_model #(
                     case(command_kind)
                         0: begin
                             contract_code=target_code;
-                            if(fixed_completion || (target_code>=6 && target_code<=8)) registers[9]=registers[9] | 8'h01;
+                            if(fixed_completion || target_code==13 || (target_code>=6 && target_code<=8)) registers[9]=registers[9] | 8'h01;
                             voltage_age=CLK_HZ/250; // ADC/power path settles 4 ms later.
                         end
                         1: epr_mode=1;

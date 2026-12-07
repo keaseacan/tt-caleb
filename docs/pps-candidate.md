@@ -1,11 +1,13 @@
-# Eight-switch PPS candidate
+# PPS details for the combined candidate
 
-This is a candidate branch, separate from the accepted fixed-PDO submission
-at `a4284be9`. The verified five-switch 28 V AVS alternative remains in
+This combined candidate builds on the verified eight-switch PPS version in
+[PR #4](https://github.com/keaseacan/tt-caleb/pull/4), checkpoint `3df5ef9`.
+The five-switch 28 V AVS alternative remains in
 [PR #3](https://github.com/keaseacan/tt-caleb/pull/3), checkpoint `24ffe9e`.
-The combined PPS + AVS trial exceeded one tile; this candidate prioritizes
-eight-switch PPS plus fixed PDOs. No new Tiny Tapeout revision is submitted
-by creating or updating this branch.
+The accepted fixed-PDO submission at `a4284be9` remains unchanged. This branch
+does not submit a new Tiny Tapeout revision.
+
+See [combined modes and AVS protocol](combined-candidate.md).
 
 ## Eight-switch encoding
 
@@ -25,14 +27,14 @@ Code **0** means downstream OFF. Codes 1..32 and 211..255 are rejected.
 | 20.0 V | 200 | 11001000 |
 | 21.0 V | 210 | 11010010 |
 
-In **fixed mode** (uio[6]=0), the code is integer volts: only **5, 9, 12, 15,
-20** and OFF=0 are accepted. The exact fixed offer must advertise >=1 A.
+In **fixed/AVS mode** (uio[6]=0), integer codes select fixed PDOs or 15..24 V
+AVS as detailed in combined-candidate.md. The exact fixed offer must advertise >=1 A.
 There is no silent fallback for an explicit unavailable target. The charger
 must support PPS to use PPS mode; a fixed-only source can use fixed mode.
 The requested PPS operating current is 1 A. This does not limit load current.
 
 Connect each DIP switch to 3.3 V with its own 10 kOhm pull-down. Set switches
-and PPS_MODE >=1 ms before pressing APPLY and hold them through ACK. Press
+and MODE >=1 ms before pressing APPLY and hold them through ACK. Press
 APPLY for >=25 ms, then release for >=25 ms. Data and mode changes alone do
 nothing. The static parallel bus is qualified by the synchronized/debounced
 strobe; it is not an asynchronous streaming interface.
@@ -66,14 +68,14 @@ inputs provide the immediate load-inhibit path.
 | uio[3] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
 | uio[4] | LOAD_EN | Downstream power-switch enable, external pull-down |
 | uio[5] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high, defined logic level |
-| uio[6] | PPS_MODE | High: PPS; low: fixed PDO. Strap or switch, hold stable through capture |
+| uio[6] | MODE | High: PPS; low: fixed/AVS. Strap or switch, hold stable through capture |
 | uio[7] | ACK | APPLY captured; high until debounced release |
 | uo[0] | READY | Internal contract qualified; can accept a nonzero target |
 | uo[1] | REJECT | Last capture failed local validation or was busy |
 | uo[2] | ERROR | Latched protocol, bus or external fault |
 | uo[3] | WAITING | No qualified internal contract, no error |
 | uo[4] | PPS_ACTIVE | Qualified PPS with downstream load enabled |
-| uo[5] | Reserved | Always low |
+| uo[5] | AVS_ACTIVE | Qualified AVS with downstream load enabled |
 | uo[6] | LOAD_ON | Mirror of LOAD_EN |
 | uo[7] | ATTACHED | Last polled attachment state |
 | clk | Clock | 10 MHz |
@@ -110,8 +112,9 @@ coarse physical-voltage check. This is not a precision regulator or independent
 OVP circuit. Source voltage/current accuracy and real completion-event behavior
 must be measured on hardware. Fixed-mode ADC windows remain approximately +/-5%.
 
-PPS is enabled with USER_CFG3=0x47, minimum sink voltage 3.3 V and SPR sink
-PDP=21 W. AVS/EPR AVS capability is disabled. No new EPR entry is requested.
+PPS and EPR AVS are enabled with USER_CFG3=0x4F, minimum PPS sink voltage
+3.3 V, SPR sink PDP=21 W and EPR sink PDP=24 W. AVS mode performs EPR entry
+as described in combined-candidate.md.
 If a live HUSB238A was left in EPR before ASIC reset, first establish and
 measure a fixed SPR PDO <=20 V, command EPR exit, and reconfirm SPR before
 applying the DIP target. The model rejects premature EPR exit.

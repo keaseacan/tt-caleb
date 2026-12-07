@@ -3,14 +3,14 @@
 ## Scope
 
 The active candidate is HUSB238A fixed-PDO + eight-switch PPS (3.3..21 V,
-100 mV user increments, requested 1 A). EPR AVS remains a separate PR #3
-alternative. The register model does not simulate CC analog behavior, PD
+100 mV user increments) plus EPR AVS (15..24 V, 1 V user increments), requested
+1 A. The 28 V AVS and PPS-only builds remain separate PR #3/#4 alternatives. The register model does not simulate CC analog behavior, PD
 packets, cable/source policy, ADC accuracy or real PPS maintenance timing.
 No real-device or power-board test has been performed.
 
 ## RTL and routed gates
 
-`scripts/run_tests.py` runs four pin-level benches:
+`scripts/run_tests.py` runs six pin-level benches:
 
 - tb_husb: fixed offers, unavailable/low-current offers, GPIO/OFF/busy,
   debounce/held APPLY, invalid boot, ADC/current, AMS, faults, detach, NACK,
@@ -26,7 +26,13 @@ No real-device or power-board test has been performed.
   20.9/21 V; APDO/encoding, capture/OFF/rejection, PPS/fixed transitions,
   reset while the external controller remains in EPR, fault latch/reset/deselect.
 
-The PPS production bench is also used against the final routed netlist with
+- tb_husb_avs24: automatic 24 V startup, 15..24 V sweep, upper cap, fixed20
+  preference, denied entry, PPS/AVS/fixed transitions, staging through 9 V when
+  5 V is below 1 A, ADC/current/PDP/range checks, EPR loss, faults and NACK/reset.
+- tb_husb_combined_production: exact 10 MHz/public pins/150 ms attach, boot24,
+  cap, PPS20.9, AVS16/21/22/24, fixed20, status/OFF, faults, reset/EPR exit/deselect.
+
+The PPS and combined production benches are also used against the final routed netlist with
 GF180 functional cells. No SDF timing-simulation pass is claimed; extracted
 OpenSTA checks setup/hold at all nine corners. Physical metrics, source/test
 hashes and test-log evidence are in physical-results.md/physical-metrics.json.
@@ -44,7 +50,8 @@ hashes and test-log evidence are in physical-results.md/physical-metrics.json.
    actual rejection versus rounded summaries, detach, PD resets and load steps.
 6. Observe sustained PPS periodic requests and timeout recovery with a PD
    analyzer; the HUSB238A owns protocol maintenance, which the model cannot prove.
-7. Test reset from an earlier EPR contract: fixed SPR <=20 V before EPR exit.
+7. Test EPR entry from a measured fixed SPR contract, exit back to SPR before
+   PPS/fixed load enable, reset from EPR, EPR cable checks and sustained keep-alive.
 
 Passing layout/precheck establishes reported macro checks, not USB compliance
 or a functional production power board. Historical FUSB and AVS results do

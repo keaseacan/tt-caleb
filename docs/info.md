@@ -3,7 +3,8 @@
 This hardware controller selects voltages through an external HUSB238A without
 MCU voltage-selection firmware. Eight DIP switches encode PPS voltage in
 100 mV units: 33=3.3 V, 50=5 V, 120=12 V, 210=21 V. A mode input chooses
-fixed integer codes 5/9/12/15/20 instead. Code 0 is downstream OFF in either mode.
+fixed integer codes 5/9/12/15/20 or AVS integer codes 15..24 instead. Exact
+advertised fixed offers are preferred; AVS needs an EPR-capable source/cable. Code 0 is downstream OFF in either mode.
 APPLY captures data and mode. Startup automatically captures the switches after
 qualifying an internal fixed rail with the load disconnected.
 
@@ -13,7 +14,8 @@ VBUS. PPS requests 1 A; the external eFuse provides actual current limiting.
 The ADC has 125 mV resolution with a +/-375 mV PPS window: 100 mV is requested
 resolution, not an independently verified output accuracy. Actual source ranges
 can be narrower than rounded HUSB summaries; rejected/unconfirmed PD requests
-leave the load off and report ERROR. No AVS entry is performed in this version.
+leave the load off and report ERROR. AVS establishes a measured fixed SPR contract before EPR entry; returning
+to PPS/fixed establishes SPR before EPR exit. No request exceeds 24 V.
 
 ## How to test
 
@@ -35,14 +37,14 @@ Set the byte/mode >=1 ms before pressing APPLY, hold through ACK, and allow
 | uio[3] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
 | uio[4] | LOAD_EN | Downstream power-switch enable, external pull-down |
 | uio[5] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high, defined logic level |
-| uio[6] | PPS_MODE | High: PPS; low: fixed PDO. Strap or switch, hold stable through capture |
+| uio[6] | MODE | High: PPS; low: fixed/AVS. Strap or switch, hold stable through capture |
 | uio[7] | ACK | APPLY captured; high until debounced release |
 | uo[0] | READY | Internal contract qualified; can accept a nonzero target |
 | uo[1] | REJECT | Last capture failed local validation or was busy |
 | uo[2] | ERROR | Latched protocol, bus or external fault |
 | uo[3] | WAITING | No qualified internal contract, no error |
 | uo[4] | PPS_ACTIVE | Qualified PPS with downstream load enabled |
-| uo[5] | Reserved | Always low |
+| uo[5] | AVS_ACTIVE | Qualified AVS with downstream load enabled |
 | uo[6] | LOAD_ON | Mirror of LOAD_EN |
 | uo[7] | ATTACHED | Last polled attachment state |
 | clk | Clock | 10 MHz |
@@ -50,7 +52,7 @@ Set the byte/mode >=1 ms before pressing APPLY, hold through ACK, and allow
 
 Example PPS switch bytes (ui[7] first): 3.3 V=00100001, 5 V=00110010,
 12 V=01111000, 20 V=11001000, 21 V=11010010. In fixed mode, 5 V=00000101
-and 20 V=00010100. The input encoding and pinout differ from the AVS alternative.
+and 20 V=00010100; AVS 24 V=00011000 (decimal 24). The input encoding and pinout differ from the AVS alternative.
 
 ACK confirms capture, not negotiation completion. READY can be high while OFF.
 Local invalid/busy captures set REJECT and stay off; a valid APPLY recovers.
@@ -69,4 +71,4 @@ regulated 3.3 V, I2C pull-ups, clock/reset/project selection, the switches and
 an independently protected/current-limited power path. INT_N is not connected
 to the ASIC; polling is used and uio[2] is APPLY. VBUS and GATE never connect
 to ASIC GPIO. Rate upstream parts for autonomous startup and earlier contracts;
-the requested 21 V limit is not an OVP clamp. See hardware.md/pps-candidate.md.
+the requested 24 V limit is not an OVP clamp. See hardware.md/combined-candidate.md/pps-candidate.md.

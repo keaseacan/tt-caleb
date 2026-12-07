@@ -1,6 +1,7 @@
 """Collect measured LibreLane macro results; preserve source-file provenance."""
 from __future__ import annotations
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -13,6 +14,8 @@ def main() -> None:
     parser.add_argument('--source-commit')
     parser.add_argument('--workflow-url')
     args=parser.parse_args()
+    measured=datetime.now(timezone(timedelta(hours=8)))
+    measured_label=f'{measured.day} {measured:%B %Y}'
     root=Path(__file__).resolve().parents[1]
     state_path=next(args.run_dir.glob('*-misc-reportmanufacturability/state_out.json'))
     metrics=json.loads(state_path.read_text())['metrics']
@@ -29,9 +32,10 @@ def main() -> None:
             fanout_violations=metric('design__max_fanout_violation__count'),
             capacitance_violations=metric('design__max_cap_violation__count')))
     paths=[root/'info.yaml',*sorted((root/'src').glob('*.v')),root/'src/config.json']
+    paths.extend(sorted((root/'src').glob('*.cells')))
     hashes={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes().replace(b'\r\n',b'\n')).hexdigest() for p in paths}
     commit=args.source_commit or subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-    data=dict(source_commit=commit,source_sha256=hashes,source_hash_format='UTF-8, LF line endings',workflow_url=args.workflow_url,
+    data=dict(measured_date=measured.date().isoformat(),source_commit=commit,source_sha256=hashes,source_hash_format='UTF-8, LF line endings',workflow_url=args.workflow_url,
         local_run=args.run_dir.name,librelane='3.0.14',pdk='gf180mcuD',
         pdk_revision='54435919abffb937387ec956209f9cf5fd2dfbee',tiles='1x1',
         clock_period_ns=float(config['CLOCK_PERIOD']),
@@ -52,7 +56,7 @@ def main() -> None:
 Current architecture: **HUSB238A voltage selector**, source commit
 [`{commit[:7]}`](https://github.com/keaseacan/tt-caleb/commit/{commit}).
 Measured with LibreLane 3.0.14, gf180mcuD PDK revision
-`54435919abffb937387ec956209f9cf5fd2dfbee`, on 7 December 2026.
+`54435919abffb937387ec956209f9cf5fd2dfbee`, on {measured_label}.
 
 The local **1x1 tile** flow completed placement, clock-tree synthesis, routing,
 extraction, GDS generation, Magic DRC and LVS. Clock constraint: **100 ns / 10 MHz**.

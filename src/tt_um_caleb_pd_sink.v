@@ -39,7 +39,7 @@ module tt_um_caleb_pd_sink #(
 
     wire scl_low,sda_low,attached,host_fault;
     wire [4:0] capabilities;
-    wire selected_pps;
+    wire selected_pps,selected_avs;
     wire contract_valid,busy;
     husb238a_control #(.CLK_HZ(CLK_HZ),.I2C_HZ(I2C_HZ),.STARTUP_MS(STARTUP_MS),
         .POLL_MS(POLL_MS),.TIMEOUT_MS(TIMEOUT_MS)) host (
@@ -47,7 +47,7 @@ module tt_um_caleb_pd_sink #(
         .set_voltage(set_voltage),.requested_volts(requested_volts),.requested_pps(requested_pps),
         .scl_in(uio_in[0]),.sda_in(uio_in[1]),.scl_low(scl_low),.sda_low(sda_low),
         .attached(attached),.error(host_fault),.contract_valid(contract_valid),
-        .selected_pps(selected_pps),
+        .selected_pps(selected_pps),.selected_avs(selected_avs),
         .request_accepted(request_accepted),
         .busy(busy),.capabilities(capabilities));
 
@@ -63,7 +63,14 @@ module tt_um_caleb_pd_sink #(
     end
     wire error=host_fault || fault_latched;
     assign host_ready=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !uio_in[5];
-    wire load_enable=request_enabled && host_ready;
+    // Arm only after request_enabled and the qualified rail have overlapped
+    // for a clock. Initial capture cannot enable the old startup rail through
+    // skew between the request-enable and contract-valid register outputs.
+    reg load_qualified;
+    always @(posedge clk)
+        if(rst) load_qualified<=0;
+        else load_qualified<=request_enabled && host_ready;
+    wire load_enable=load_qualified && request_enabled && host_ready;
     always @(posedge clk) begin
         if(rst) begin boot_pending<=1; request_enabled<=0; rejected<=0; end
         else begin
@@ -81,7 +88,7 @@ module tt_um_caleb_pd_sink #(
     // Status replaces the former integer-voltage byte. Fine PPS targets are
     // visible on the DIP bank; verify actual voltage with external instruments.
     assign uo_out=(ena && rst_n) ? {attached,load_enable,
-        1'b0,(selected_pps && load_enable),
+        (selected_avs && load_enable),(selected_pps && load_enable),
         (!contract_valid && !error),error,rejected,host_ready} : 8'b0;
     assign uio_out={ack,2'b00,load_enable,4'b0000};
     assign uio_oe=(ena && rst_n) ? {1'b1,2'b00,1'b1,2'b00,sda_low,scl_low} : 8'b0;
