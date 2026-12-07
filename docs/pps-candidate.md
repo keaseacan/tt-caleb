@@ -1,13 +1,10 @@
 # PPS details for the combined candidate
 
-This combined candidate builds on the verified eight-switch PPS version in
-[PR #4](https://github.com/keaseacan/tt-caleb/pull/4), checkpoint `3df5ef9`.
-The five-switch 28 V AVS alternative remains in
-[PR #3](https://github.com/keaseacan/tt-caleb/pull/3), checkpoint `24ffe9e`.
-The accepted fixed-PDO submission at `a4284be9` remains unchanged. This branch
-does not submit a new Tiny Tapeout revision.
-
-See [combined modes and AVS protocol](combined-candidate.md).
+This candidate builds on the one-tile controller merged in
+[PR #5](https://github.com/keaseacan/tt-caleb/pull/5), adding 100 mV AVS settings
+and the recommended I2C pair on uio[2:3]. See
+[active AVS protocol and encoding](avs-100mv-candidate.md). The earlier PPS-only
+and five-switch 28 V designs remain available in PR #4/#3.
 
 ## Eight-switch encoding
 
@@ -27,8 +24,8 @@ Code **0** means downstream OFF. Codes 1..32 and 211..255 are rejected.
 | 20.0 V | 200 | 11001000 |
 | 21.0 V | 210 | 11010010 |
 
-In **fixed/AVS mode** (uio[6]=0), integer codes select fixed PDOs or 15..24 V
-AVS as detailed in combined-candidate.md. The exact fixed offer must advertise >=1 A.
+In **fixed/AVS mode** (uio[6]=0), codes 5/9/12/15/20 explicitly select fixed PDOs;
+codes 150..240 select 15.0..24.0 V AVS in 100 mV steps. See avs-100mv-candidate.md. The exact fixed offer must advertise >=1 A.
 There is no silent fallback for an explicit unavailable target. The charger
 must support PPS to use PPS mode; a fixed-only source can use fixed mode.
 The requested PPS operating current is 1 A. This does not limit load current.
@@ -62,10 +59,10 @@ inputs provide the immediate load-inhibit path.
 | Pin | Signal | Connection |
 |---|---|---|
 | ui[7:0] | TARGET[7:0] | Eight DIP switches to 3.3 V, individual 10 kOhm pull-downs; ui[0] is LSB |
-| uio[0] | SCL | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
-| uio[1] | SDA | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
-| uio[2] | APPLY | Active-high button to 3.3 V, 10 kOhm pull-down |
-| uio[3] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
+| uio[2] | SCL | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
+| uio[3] | SDA | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
+| uio[0] | APPLY | Active-high button to 3.3 V, 10 kOhm pull-down |
+| uio[1] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
 | uio[4] | LOAD_EN | Downstream power-switch enable, external pull-down |
 | uio[5] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high, defined logic level |
 | uio[6] | MODE | High: PPS; low: fixed/AVS. Strap or switch, hold stable through capture |

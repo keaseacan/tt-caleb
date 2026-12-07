@@ -6,15 +6,24 @@ connection specification, not a reviewed schematic, PCB or final BOM.
 All GPIOs use 3.3 V logic and a common ground. This candidate's pins differ
 from the accepted fixed-PDO build and the five-switch AVS alternative.
 
+## Pinout revision
+
+**This 100 mV candidate changes PR #5's wiring:** SCL moves 0->2, SDA 1->3,
+APPLY 2->0, FAULT_N 3->1 (all numbers are uio bit indices). Other bits stay.
+The I2C pair matches [Tiny Tapeout's recommendation](https://tinytapeout.com/specs/pinouts/#i2c-optional-interrupt-and-reset).
+Do not wire optional Pmod INT/RESET to the custom APPLY/FAULT_N controls.
+The [pinout audit](avs-100mv-candidate.md#tiny-tapeout-pinout-audit) describes
+port widths, OE directions, reset/deselection and test coverage.
+
 ## ASIC connections
 
 | Pin | Signal | Connection |
 |---|---|---|
 | ui[7:0] | TARGET[7:0] | Eight DIP switches to 3.3 V, individual 10 kOhm pull-downs; ui[0] is LSB |
-| uio[0] | SCL | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
-| uio[1] | SDA | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
-| uio[2] | APPLY | Active-high button to 3.3 V, 10 kOhm pull-down |
-| uio[3] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
+| uio[2] | SCL | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
+| uio[3] | SDA | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
+| uio[0] | APPLY | Active-high button to 3.3 V, 10 kOhm pull-down |
+| uio[1] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
 | uio[4] | LOAD_EN | Downstream power-switch enable, external pull-down |
 | uio[5] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high, defined logic level |
 | uio[6] | MODE | High: PPS; low: fixed/AVS. Strap or switch, hold stable through capture |
@@ -37,7 +46,7 @@ from the accepted fixed-PDO build and the five-switch AVS alternative.
 | VDD (5) | Stable regulated 3.3 V, datasheet decoupling |
 | GND / exposed pad (17) | Common ground |
 | ADDR/ORIENT (8) | 900 kOhm to GND, selecting I2C address **0x42** |
-| SDA (9), SCL (10) | uio[1], uio[0]; proposed 4.7 kOhm pull-ups to 3.3 V |
+| SDA (9), SCL (10) | uio[3], uio[2]; proposed 4.7 kOhm pull-ups to 3.3 V |
 | INT_N (11) | Not connected to ASIC; optional board test point with pull-up |
 | EN_N (12) | Low to enable the device's operation |
 | FAULT/OUT2 (13) | uio[5]; ASIC configures fault indication, normal polarity |

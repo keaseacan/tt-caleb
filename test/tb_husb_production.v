@@ -11,9 +11,9 @@ module tb_husb_production;
     wire [7:0] uo,uio_out,uio_oe;
     tri1 scl,sda;
     reg power_fault_n=1;
-    wire [7:0] uio_in={1'b0,pps_mode,ui[2],1'b0,power_fault_n,ui[0],sda,scl};
-    assign scl=uio_oe[0] && !uio_out[0] ? 1'b0 : 1'bz;
-    assign sda=uio_oe[1] && !uio_out[1] ? 1'b0 : 1'bz;
+    wire [7:0] uio_in={1'b0,pps_mode,ui[2],1'b0,sda,scl,power_fault_n,ui[0]};
+    assign scl=uio_oe[2] && !uio_out[2] ? 1'b0 : 1'bz;
+    assign sda=uio_oe[3] && !uio_out[3] ? 1'b0 : 1'bz;
     wire load_on=uio_out[4] && uio_oe[4];
     wire [7:0] actual_volts;
     wire [15:0] requests;
@@ -87,4 +87,10 @@ module tb_husb_production;
         if(load_on===1'b1 && actual_volts==0) $fatal(1,"production: no physical voltage");
     end
     initial begin #1000000000; $fatal(1,"production watchdog"); end
+    // Two-wire Pmod I2C on uio[2:3]; controls must never be driven.
+    always @(negedge clk) begin
+        #1;
+        if((uio_oe & 8'b01100011)!==0) $fatal(1,"pinout: input pin driven");
+        if(uio_out[3:2]!==0) $fatal(1,"pinout: I2C must only drive zero/release");
+    end
 endmodule
