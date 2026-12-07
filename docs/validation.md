@@ -16,6 +16,8 @@ reads, available voltage selection, missing/low-current offers, newly available
 qualification, autonomous startup at a higher voltage, AMS revalidation, request
 rejection, ordinary detach/reattach, external and HUSB238A faults, status faults,
 reset/deselection, ACK/NACK, valid clock stretching and a stuck bus.
+It also checks thermal shutdown, an insufficient-current contract, fallback
+from an insufficient-current 5 V offer and timeout with no usable offers.
 
 `tb_husb_production` uses the exact production RTL defaults: 10 MHz clock,
 20 ms debounce, approximately 10 ms polling and 1.2 s negotiation timeout. The

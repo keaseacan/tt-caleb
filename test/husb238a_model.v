@@ -19,7 +19,7 @@ module husb238a_model #(
     reg slave_low=0,ack_ok=0,read_load=0;
     reg [7:0] shift=0,tx_byte=0,pointer=0;
     reg [7:0] registers[0:255];
-    reg [6:0] nine_current=30;
+    reg [6:0] five_current=30,nine_current=30;
     reg [7:0] contract_current=125;
     reg [3:0] contract_code=0,target_code=0;
     reg [7:0] adc=0;
@@ -70,7 +70,7 @@ module husb238a_model #(
             8'h66,8'h69: read_register=0;
             8'h67: read_register={contract_code,4'b0000};
             8'h68: read_register=contract_current;
-            8'h6a: read_register={source_caps[0] && device_attached,7'd30};
+            8'h6a: read_register={source_caps[0] && device_attached,five_current};
             8'h6b: read_register={source_caps[1] && device_attached,nine_current};
             8'h6c: read_register={source_caps[2] && device_attached,7'd30};
             8'h6d: read_register={source_caps[3] && device_attached,7'd30};
