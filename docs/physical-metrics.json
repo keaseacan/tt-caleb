@@ -1,0 +1,102 @@
+{
+  "source_commit": "c0c36fc47aa4a9919563ed821ddafd1902b43391",
+  "source_sha256": {
+    "info.yaml": "2927206fdfa94ead71084d59cffbf49853f5913eeb5c2fa31e85089882a4cf85",
+    "src/button_debounce.v": "34617e7d51474423d09ce9702fd0c35ce1f4037b491641bb21de28600f2d0d37",
+    "src/husb238a_control.v": "dc25a06274d3956afe33bc09e85c207eeee5a2d4b18ab3155fab2a81c6300536",
+    "src/i2c_byte.v": "c334f27dd2bedb7fc07e38bb44e8c3e6da407519889dd34a55c171e906f664ba",
+    "src/i2c_register.v": "d3f221ab8ed0354ade928b6398e56e0f8cb946ed6d9162a892235c0418724a8e",
+    "src/tt_um_caleb_pd_sink.v": "5a98bfed85d6982ceec9f3f411614d647d494fa2091250a38e081174b7da7b80",
+    "src/config.json": "9bfbff4ac3e53ad2d89e2387ba58850db0104d6fbe90d33f013fd12aa3dfef9c"
+  },
+  "source_hash_format": "UTF-8, LF line endings",
+  "workflow_url": null,
+  "local_run": "husb-drive",
+  "librelane": "3.0.14",
+  "pdk": "gf180mcuD",
+  "pdk_revision": "54435919abffb937387ec956209f9cf5fd2dfbee",
+  "tiles": "1x1",
+  "clock_period_ns": 100.0,
+  "core_area_um2": 51967,
+  "standard_cell_area_um2": 37408.4,
+  "standard_cells": 1597,
+  "flip_flops": 151,
+  "route_drc_errors": 0,
+  "magic_drc_errors": 0,
+  "lvs_errors": 0,
+  "antenna_violating_nets": 0,
+  "timing": [
+    {
+      "corner": "nom_tt_025C_3v30",
+      "setup_slack_ns": 51.97142063809182,
+      "hold_slack_ns": 0.8157488249121619,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "nom_ss_125C_3v00",
+      "setup_slack_ns": 44.799528910152866,
+      "hold_slack_ns": 1.922360991469157,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "nom_ff_n40C_3v60",
+      "setup_slack_ns": 55.09868628416004,
+      "hold_slack_ns": 0.34916626134273265,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "min_tt_025C_3v30",
+      "setup_slack_ns": 52.152019290347646,
+      "hold_slack_ns": 0.8092182708520151,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "min_ss_125C_3v00",
+      "setup_slack_ns": 45.1376868658059,
+      "hold_slack_ns": 1.909826129077419,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "min_ff_n40C_3v60",
+      "setup_slack_ns": 55.20864988105625,
+      "hold_slack_ns": 0.34499504229894334,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "max_tt_025C_3v30",
+      "setup_slack_ns": 51.75560038142823,
+      "hold_slack_ns": 0.8234593240362514,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "max_ss_125C_3v00",
+      "setup_slack_ns": 44.39516613322299,
+      "hold_slack_ns": 1.9371655938766315,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    },
+    {
+      "corner": "max_ff_n40C_3v60",
+      "setup_slack_ns": 54.96752009142909,
+      "hold_slack_ns": 0.3540958737560922,
+      "slew_violations": 0,
+      "fanout_violations": 0,
+      "capacitance_violations": 0
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+`timescale 1ns/1ps
+`default_nettype none
+// Public pins only, exact synthesized 10 MHz defaults. Also used for gate tests.
+module tb_husb_production;
+    reg clk=0;
+    always #50 clk=!clk;
+    reg rst_n=0,ena=1;
+    reg [7:0] ui=0;
+    wire [7:0] uo,uio_out,uio_oe;
+    tri1 scl,sda;
+    reg power_fault_n=1;
+    wire [7:0] uio_in={4'b0000,power_fault_n,1'b1,sda,scl};
+    assign scl=uio_oe[0] && !uio_out[0] ? 1'b0 : 1'bz;
+    assign sda=uio_oe[1] && !uio_out[1] ? 1'b0 : 1'bz;
+    wire load_on=uio_out[4] && uio_oe[4];
+    wire [7:0] actual_volts;
+    wire [15:0] requests;
+    wire device_attached;
+    tt_um_caleb_pd_sink dut(.ui_in(ui),.uo_out(uo),.uio_in(uio_in),
+        .uio_out(uio_out),.uio_oe(uio_oe),.ena(ena),.clk(clk),.rst_n(rst_n));
+    husb238a_model #(.CLK_HZ(10000000),.ATTACH_MS(150)) model(.clk(clk),
+        .physical_attach(1'b1),.acknowledge(1'b1),.reject_next(1'b0),.stall(1'b0),
+        .device_fault(1'b0),.thermal_fault(1'b0),.bad_adc(1'b0),.source_caps(5'b11011),
+        .scl(scl),.sda(sda),.actual_volts(actual_volts),.request_count(requests),
+        .device_attached(device_attached));
+    task wait_load;
+        input [7:0] voltage;
+        integer watchdog;
+        begin
+            watchdog=0;
+            while((load_on!==1'b1 || actual_volts!=voltage) && watchdog<4000000) begin
+                @(negedge clk); watchdog=watchdog+1;
+            end
+            if(load_on!==1'b1 || actual_volts!=voltage || uio_out[5]!==1'b1) begin
+                $display("debug pins: uo=%h out=%h oe=%h scl=%b sda=%b requests=%0d attached=%b control=%h cfg=%h/%h/%h select=%h",
+                    uo,uio_out,uio_oe,scl,sda,requests,device_attached,
+                    model.registers[2],model.registers[13],model.registers[14],
+                    model.registers[15],model.registers[25]);
+                $fatal(1,"production: no %0d V contract",voltage);
+            end
+            $display("production: %0d V ready at %0t",voltage,$time);
+        end
+    endtask
+    task button;
+        begin ui[0]=1; #25000000; ui[0]=0; #25000000; end
+    endtask
+    initial begin
+        #2000; rst_n=1; wait_load(5);
+        button; wait_load(9); button; wait_load(15); button; wait_load(20);
+        power_fault_n=0; #1000;
+        if(load_on!==1'b0) $fatal(1,"production: fault did not disable load");
+        #10000; power_fault_n=1; #3000000;
+        if(load_on!==1'b0) $fatal(1,"production: fault did not latch");
+        ena=0; #1000;
+        if(uio_oe!==0 || uo!==0 || load_on!==1'b0)
+            $fatal(1,"production: deselection did not release outputs");
+        $display("PASS HUSB238A production: 10 MHz defaults, 150 ms attach, 5/9/15/20 V, faults and deselection");
+        $finish;
+    end
+    always @(negedge clk) begin
+        #1;
+        if(load_on===1'b1 && (!rst_n || !ena || !power_fault_n || !device_attached))
+            $fatal(1,"production: enabled load in disabled/faulted state");
+        if(load_on===1'b1 && actual_volts==0) $fatal(1,"production: no physical voltage");
+    end
+    initial begin #1000000000; $fatal(1,"production watchdog"); end
+endmodule

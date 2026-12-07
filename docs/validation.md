@@ -1,0 +1,53 @@
+# Validation
+
+## Functional scope
+
+The current implementation targets **HUSB238A**, not FUSB302B. The manufacturer
+datasheet and HUSB238A Register Information Rev. 0.1 were used for the command,
+status and ADC fields. No real HUSB238A/charger testing has been performed.
+
+## RTL tests
+
+`python scripts/run_tests.py` compiles and runs two independent pin-level benches.
+
+`tb_husb` checks the 0x42 I2C address and initialization writes, repeated START
+reads, available voltage selection, missing/low-current offers, newly available
+12 V, button bounce and simultaneous presses, range saturation, measured-VBUS
+qualification, autonomous startup at a higher voltage, AMS revalidation, request
+rejection, ordinary detach/reattach, external and HUSB238A faults, status faults,
+reset/deselection, ACK/NACK, valid clock stretching and a stuck bus.
+It also checks thermal shutdown, an insufficient-current contract, fallback
+from an insufficient-current 5 V offer and timeout with no usable offers.
+
+`tb_husb_production` uses the exact production RTL defaults: 10 MHz clock,
+20 ms debounce, approximately 10 ms polling and 1.2 s negotiation timeout. The
+independent model includes 150 ms attach delay, delayed contract completion and
+later VBUS settling. It checks 5/9/15/20 V, fault latching and deselection through
+public chip pins. The display itself has not been optically/hardware tested.
+
+The model checks register behavior. It does not simulate CC analog thresholds,
+PD waveforms, real source policy, protection circuitry or ADC accuracy.
+
+## Gate and physical checks
+
+See [physical-results.md](physical-results.md) for the exact tested source,
+flow version, one-tile result, timing corners, electrical checks and gate-test
+outcome. Gate-level functional simulation and static timing are distinct checks.
+Icarus SDF timing-check support is incomplete; full setup/hold analysis is done
+by OpenSTA with extracted parasitics.
+
+The former FUSB302B results are historical and do not validate this HUSB238A
+implementation. They are retained under `archive/fusb302/`.
+
+## Remaining hardware validation
+
+1. Confirm the register behavior with the exact HUSB238A suffix/revision bought.
+2. Complete and review the external schematic and protection/power components.
+3. Test startup and PD resets from a stable supply, both cable orientations,
+   multiple chargers and unsupported voltage offers.
+4. Measure VBUS transitions, fault response and load steps with a PD analyzer,
+   oscilloscope and electronic load.
+5. Verify the optional display's electrical drive and multiplexing on the board.
+
+Passing generated-layout checks establishes the reported macro checks; it does
+not establish USB-IF compliance or guarantee that a real board will operate.
