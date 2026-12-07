@@ -45,7 +45,8 @@ module fusb302_host #(
     reg [2:0] message_id, last_rx_id;
     reg rx_seen;
     reg [15:0] out_header, in_header;
-    reg [31:0] out_object, object_shift;
+    reg [31:0] out_object;
+    reg [23:0] object_shift;
     reg out_has_data;
     reg [7:0] token;
     reg [4:0] caps_work;
@@ -135,7 +136,7 @@ module fusb302_host #(
         end else begin
             if(tick_ms) begin
                 poll_due<=1;
-                if(candidate_valid && attach_age<ATTACH_MS) attach_age<=attach_age+1'b1;
+                if(candidate_valid && attach_age<ATTACH_MS[7:0]) attach_age<=attach_age+1'b1;
                 if(in_flight && tx_age<20) tx_age<=tx_age+1'b1;
                 if(settle!=0) settle<=settle-1'b1;
             end
@@ -196,7 +197,7 @@ module fusb302_host #(
                         if(!candidate_valid || candidate_cc2!=(status0[1:0]!=0)) begin
                             candidate_valid<=1; candidate_cc2<=status0[1:0]!=0; attach_age<=0;
                             state<=SCAN1;
-                        end else if(attach_age>=ATTACH_MS) begin
+                        end else if(attach_age>=ATTACH_MS[7:0]) begin
                             orientation_cc2<=candidate_cc2; state<=SELECT_CC;
                         end else state<=SCAN1;
                     end else begin candidate_valid<=0; attach_age<=0; state<=WAIT_VBUS; end
@@ -258,4 +259,8 @@ module fusb302_host #(
             end
         end
     end
+    // Reserved/status bits intentionally not consumed by this sink-only host.
+    wire _unused = &{status0[6:2],status1[7:6],status1[3:0],interrupt_a[7:6],
+        interrupt_a[1],interrupt_main[7:2],interrupt_main[0],in_header[7:5],
+        token[4:0],completed_object[29:20],1'b0};
 endmodule

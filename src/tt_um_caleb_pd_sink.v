@@ -18,8 +18,9 @@ module tt_um_caleb_pd_sink #(
     wire rst=!rst_n || !ena;
     localparam integer TICK_DIV=(CLK_HZ>=1000) ? CLK_HZ/1000 : 1;
     localparam integer W=(TICK_DIV>1) ? $clog2(TICK_DIV) : 1;
+    localparam integer TICK_LAST=TICK_DIV-1;
     reg [W-1:0] prescale;
-    wire tick_ms=prescale==TICK_DIV-1;
+    wire tick_ms=prescale==TICK_LAST[W-1:0];
     always @(posedge clk)
         if(rst || tick_ms) prescale<=0;
         else prescale<=prescale+1'b1;

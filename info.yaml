@@ -5,8 +5,8 @@ project:
   description: "Hardware PD 2.0 sink using FUSB302B; UP/DOWN select advertised fixed voltages"
   language: "Verilog"
   clock_hz: 10000000
-  # First physical trial; update only from the measured build result.
-  tiles: "1x1"
+  # 1x1 failed placement; this is the next physical trial.
+  tiles: "1x2"
   top_module: "tt_um_caleb_pd_sink"
   source_files:
     - "tt_um_caleb_pd_sink.v"

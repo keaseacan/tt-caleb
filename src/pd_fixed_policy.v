@@ -65,7 +65,7 @@ module pd_fixed_policy #(
             request_pending<=0; reply_pending<=0; waiting<=0;
             if(reset_attempts<2) begin
                 reset_attempts<=reset_attempts+1'b1;
-                hard_pending<=1; state<=SEND_RESET; timer<=RESPONSE_TIMEOUT_MS;
+                hard_pending<=1; state<=SEND_RESET; timer<=RESPONSE_TIMEOUT_MS[10:0];
             end else begin hard_pending<=0; state<=FAILED; error<=1; timer<=0; end
         end
     endtask
@@ -79,10 +79,10 @@ module pd_fixed_policy #(
         end else begin
             if(tick_ms && timer!=0) timer<=timer-1'b1;
             case(state)
-            DETACHED: begin state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS; end
+            DETACHED: begin state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS[10:0]; end
             BUILD_REQUEST: begin
                 if(supported[goal] && position!=0) begin
-                    request_pending<=1; state<=SEND_REQUEST; timer<=RESPONSE_TIMEOUT_MS;
+                    request_pending<=1; state<=SEND_REQUEST; timer<=RESPONSE_TIMEOUT_MS[10:0];
                 end else begin state<=FAILED; error<=1; contract_valid<=0; end
             end
             READY:
@@ -93,7 +93,7 @@ module pd_fixed_policy #(
                     end
                 end
             RESET_WAIT:
-                if(timer==0) begin state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS; end
+                if(timer==0) begin state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS[10:0]; end
             default: begin end
             endcase
 
@@ -108,10 +108,10 @@ module pd_fixed_policy #(
             if(tx_done && waiting) begin
                 waiting<=0;
                 case(owner)
-                OWN_REQUEST: begin state<=WAIT_ACCEPT; timer<=RESPONSE_TIMEOUT_MS; end
-                OWN_RESET: begin state<=RESET_WAIT; timer<=RESET_WAIT_MS; end
+                OWN_REQUEST: begin state<=WAIT_ACCEPT; timer<=RESPONSE_TIMEOUT_MS[10:0]; end
+                OWN_RESET: begin state<=RESET_WAIT; timer<=RESET_WAIT_MS[10:0]; end
                 OWN_REPLY:
-                    if(reply_inflight_resets) begin state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS; end
+                    if(reply_inflight_resets) begin state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS[10:0]; end
                 default: begin end
                 endcase
             end
@@ -119,7 +119,7 @@ module pd_fixed_policy #(
                 if(rx_count==0 && rx_type==13) begin // Soft_Reset: restart SOP message IDs.
                     contract_valid<=0; previous_valid<=0; request_pending<=0; hard_pending<=0;
                     waiting<=0; reply_pending<=1; reply_type<=3; reply_resets<=1; reply_has_data<=0;
-                    state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS;
+                    state<=WAIT_CAPS; timer<=CAPS_TIMEOUT_MS[10:0];
                 end else if(rx_count!=0 && rx_type==1) begin
                     if(state==WAIT_CAPS || state==READY) begin
                         supported<=capabilities; contract_valid<=0; previous_valid<=0;
@@ -128,7 +128,7 @@ module pd_fixed_policy #(
                         else state<=BUILD_REQUEST;
                     end else if(state!=RESET_WAIT && state!=SEND_RESET && state!=FAILED) recover;
                 end else if(rx_count==0) case(rx_type)
-                3: if(state==WAIT_ACCEPT) begin state<=WAIT_READY; timer<=TRANSITION_TIMEOUT_MS; end
+                3: if(state==WAIT_ACCEPT) begin state<=WAIT_READY; timer<=TRANSITION_TIMEOUT_MS[10:0]; end
                 6: if(state==WAIT_READY) begin
                     selected<=goal; contract_valid<=1; previous_valid<=1;
                     state<=READY; timer<=0; reset_attempts<=0;
@@ -155,7 +155,7 @@ module pd_fixed_policy #(
             if(reset_event) begin
                 contract_valid<=0; previous_valid<=0; request_pending<=0;
                 reply_pending<=0; hard_pending<=0; waiting<=0;
-                state<=RESET_WAIT; timer<=RESET_WAIT_MS;
+                state<=RESET_WAIT; timer<=RESET_WAIT_MS[10:0];
             end
         end
     end

@@ -18,6 +18,8 @@ module i2c_byte #(
     localparam integer DIV = (CLK_HZ + 4*I2C_HZ-1)/(4*I2C_HZ);
     localparam integer DW = (DIV > 1) ? $clog2(DIV) : 1;
     localparam integer TW = (TIMEOUT_CYCLES > 1) ? $clog2(TIMEOUT_CYCLES+1) : 1;
+    localparam integer DIV_LAST = DIV-1;
+    localparam integer TIMEOUT_LAST = TIMEOUT_CYCLES-1;
     reg [DW-1:0] divider;
     reg [TW-1:0] timeout_count;
     reg [1:0] op, phase;
@@ -43,13 +45,13 @@ module i2c_byte #(
                 shift <= data_in; nack <= read_nack;
             end
         end else if (wait_high) begin
-            if (timeout_count == TIMEOUT_CYCLES-1) begin
+            if (timeout_count == TIMEOUT_LAST[TW-1:0]) begin
                 busy <= 0; done <= 1; error <= 1;
                 scl_low <= 0; sda_low <= 0;
             end else timeout_count <= timeout_count + 1'b1;
         end else begin
             timeout_count <= 0;
-            if (divider != DIV-1) divider <= divider + 1'b1;
+            if (divider != DIV_LAST[DW-1:0]) divider <= divider + 1'b1;
             else begin
                 divider <= 0;
                 case (op)

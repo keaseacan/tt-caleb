@@ -31,11 +31,11 @@ This is a first local implementation, **not a fabrication-ready or USB-IF
 certified design**. See [validation.md](docs/validation.md) for the checks that
 actually ran. It has not been tested with a real FUSB302B, charger or load.
 
-The first physical trial uses **1x1 tile**, matching this repository's original
-allocation. Actual area, timing and routing results will determine whether that
-is sufficient. The existing GDS workflow uses the official `ttgf26c` action and
-GF180 PDK; the final GF26f submission requirements still need confirmation.
-Generic synthesis alone cannot establish fit.
+The **1x1 trial failed placement**: 54,527 square micrometres of movable cells
+exceeded its 51,967 square micrometre core. The next physical trial uses **1x2
+tiles**; timing and routing still need to complete. The existing GDS workflow
+uses the official `ttgf26c` action and GF180 PDK; the final GF26f submission
+requirements still need confirmation. Generic synthesis alone cannot establish fit.
 
 Default clock is 10 MHz and I2C is 100 kHz. Changing the supplied clock requires
 matching the RTL parameter, metadata and timing constraint. The optional display
