@@ -1,0 +1,8 @@
+Tiny Tapeout USB-PD sink prototype
+
+The baseline physical-flow settings in src/config.json are derived from the
+TinyTapeout/ttgf-verilog-template project, distributed under Apache License 2.0.
+https://github.com/TinyTapeout/ttgf-verilog-template
+
+The clock period was changed to 100 ns for this design's 10 MHz clock.
+This prototype is not endorsed or certified by Tiny Tapeout, onsemi, or USB-IF.
