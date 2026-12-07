@@ -23,15 +23,19 @@ module husb238a_control #(
         SELECT=6,COMMAND=7,FAILED=8,ENTER_EPR=9,GET_EPR=10,
         EXIT_EPR=11,AVS_LOW=12,AVS_HIGH=13;
     (* fsm_encoding="binary" *) reg [3:0] state;
-    reg [2:0] config_step,goal;
+    reg [2:0] goal;
     reg [3:0] poll_step;
+    wire [2:0] config_step=poll_step[2:0]; // Initialization and polling do not overlap.
     reg [10:0] timer;
     reg [3:0] poll_age;
     reg launched,bus_go,pending,waiting,stable_sample;
     reg ams_busy,thermal_fault,pd_comm,device_fault;
-    reg [3:0] contract_code;
-    reg current_good;
-    reg source_epr,epr_mode,entered_once,caps_requested,exit_requested,goal_avs;
+    reg contract_match,contract_avs,current_good;
+    reg source_epr,epr_mode,goal_avs;
+    reg [1:0] epr_phase;
+    wire entered_once=epr_phase==1 || epr_phase==2;
+    wire caps_requested=epr_phase==2;
+    wire exit_requested=epr_phase==3;
     reg [4:0] avs_goal;
     reg [1:0] avs_range;
     reg avs_power;
@@ -136,20 +140,19 @@ module husb238a_control #(
         default: voltage_good=0;
     endcase
     wire confirmed=attached && pd_comm && !ams_busy && !thermal_fault &&
-        !device_fault && current_good && voltage_good &&
-        (goal_avs ? (epr_mode && avs_usable && contract_code==13) :
-        (!epr_mode && contract_code=={1'b0,(goal+3'd1)}));
+        !device_fault && current_good && voltage_good && contract_match &&
+        (goal_avs ? (epr_mode && avs_usable) : !epr_mode);
     always @(posedge clk) begin
         bus_go<=0;
         if(rst) begin
-            state<=BOOT; config_step<=0; poll_step<=0; goal<=0; selected<=0;
+            state<=BOOT; poll_step<=0; goal<=0; selected<=0;
             timer<=0; poll_age<=0; launched<=0; bus_go<=0;
             pending<=1; waiting<=0; stable_sample<=0;
             attached<=0; contract_valid<=0; error<=0; capabilities<=0;
             ams_busy<=0; thermal_fault<=0; pd_comm<=0; device_fault<=0;
-            contract_code<=0; current_good<=0; measured_voltage<=0;
-            source_epr<=0; epr_mode<=0; entered_once<=0; caps_requested<=0;
-            exit_requested<=0; goal_avs<=0; avs_goal<=15; avs_range<=0; avs_power<=0;
+            contract_match<=0; contract_avs<=0; current_good<=0; measured_voltage<=0;
+            source_epr<=0; epr_mode<=0; epr_phase<=0;
+            goal_avs<=0; avs_goal<=15; avs_range<=0; avs_power<=0;
         end else begin
             if(tick_ms) begin
                 if(state==BOOT || (attached && !contract_valid && !error)) begin
@@ -161,8 +164,11 @@ module husb238a_control #(
                 if(state==POLL) case(poll_step)
                     0: begin attached<=read_data[0]; ams_busy<=read_data[7]; thermal_fault<=read_data[3]; epr_mode<=read_data[6]; end
                     1: begin pd_comm<=read_data[4]; device_fault<=read_data[1]; end
-                    2: contract_code<=read_data[7:4];
-                    3: current_good<=read_data>=(contract_code==13 ? 8'd20 : 8'd25);
+                    2: begin
+                        contract_avs<=read_data[7:4]==13;
+                        contract_match<=read_data[7:4]==(goal_avs ? 4'd13 : {1'b0,(goal+3'd1)});
+                    end
+                    3: current_good<=read_data>=(contract_avs ? 8'd20 : 8'd25);
                     4: capabilities[0]<=read_data[7] && read_data[6:0]>=10;
                     5: capabilities[1]<=read_data[7] && read_data[6:0]>=10;
                     6: capabilities[2]<=read_data[7] && read_data[6:0]>=10;
@@ -195,15 +201,15 @@ module husb238a_control #(
                 if(bus_error) begin state<=FAILED; error<=1; contract_valid<=0; end
                 else case(state)
                     CONFIG: if(config_step==6) begin state<=IDLE; poll_age<=POLL_LAST[3:0]; end
-                        else config_step<=config_step+1'b1;
+                        else poll_step<=poll_step+1'b1;
                     POLL: if(poll_step==11) state<=VBUS;
                         else poll_step<=poll_step+1'b1;
                     VBUS: state<=EVALUATE;
                     SELECT: state<=COMMAND;
                     COMMAND: begin waiting<=1; pending<=0; stable_sample<=0; state<=IDLE; poll_age<=0; end
-                    ENTER_EPR: begin entered_once<=1; state<=IDLE; poll_age<=0; end
-                    GET_EPR: begin caps_requested<=1; state<=IDLE; poll_age<=0; end
-                    EXIT_EPR: begin exit_requested<=1; entered_once<=0; caps_requested<=0; state<=IDLE; poll_age<=0; end
+                    ENTER_EPR: begin epr_phase<=1; state<=IDLE; poll_age<=0; end
+                    GET_EPR: begin epr_phase<=2; state<=IDLE; poll_age<=0; end
+                    EXIT_EPR: begin epr_phase<=3; state<=IDLE; poll_age<=0; end
                     AVS_LOW: state<=AVS_HIGH;
                     AVS_HIGH: state<=SELECT;
                     default: state<=IDLE;
@@ -217,7 +223,7 @@ module husb238a_control #(
                     if(!attached) begin
                         contract_valid<=0; pending<=1; waiting<=0; stable_sample<=0;
                         selected<=0; goal<=0; timer<=0; error<=0;
-                        goal_avs<=0; entered_once<=0; caps_requested<=0; exit_requested<=0;
+                        goal_avs<=0; epr_phase<=0;
                     end else if(thermal_fault || ((waiting || contract_valid) && device_fault)) begin
                         contract_valid<=0; error<=1;
                     end else if(!error) begin
@@ -235,7 +241,7 @@ module husb238a_control #(
                                 if(!exit_requested) state<=EXIT_EPR;
                             end else begin
                                 if(!capabilities[goal]) goal<=lowest;
-                                state<=SELECT; exit_requested<=0;
+                                state<=SELECT; epr_phase<=0;
                             end
                         end else if(waiting && confirmed) begin
                             if(stable_sample) begin
@@ -263,7 +269,7 @@ module husb238a_control #(
                     pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
                 end else if(!goal_avs && up_press && source_epr && selected>=3) begin
                     goal_avs<=1; avs_goal<=fixed_volts(selected)+1'b1;
-                    entered_once<=0; caps_requested<=0; exit_requested<=0;
+                    epr_phase<=0;
                     pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
                 end else if(!goal_avs && ((up_press && next_up!=selected) || (down_press && next_down!=selected))) begin
                     goal<=up_press ? next_up : next_down;
