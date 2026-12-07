@@ -38,9 +38,9 @@ module tb_husb;
                 @(negedge clk); watchdog=watchdog+1;
             end
             if(load_on!==1'b1 || actual_volts!=voltage)
-                $fatal(1,"no %0d V: state=%0d error=%b match=%b goal=%0d ADC=%0d requests=%0d",
+                $fatal(1,"no %0d V: state=%0d error=%b match=%b goal=%0d ADC_good=%b requests=%0d",
                     voltage,dut.host.state,dut.host.error,dut.host.contract_match,
-                    dut.host.goal,dut.host.measured_voltage,requests);
+                    dut.host.goal,dut.host.voltage_good,requests);
         end
     endtask
     task apply_target;

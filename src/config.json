@@ -1,6 +1,6 @@
 {
   "PL_TARGET_DENSITY_PCT": 75,
-  "SYNTH_STRATEGY": "AREA 2",
+  "SYNTH_STRATEGY": "AREA 0",
   "EXTRA_EXCLUDED_CELLS": [
     "gf180mcu_fd_sc_mcu7t5v0__dly*",
     "gf180mcu_fd_sc_mcu7t5v0__buf_1",
@@ -11,7 +11,11 @@
     "gf180mcu_fd_sc_mcu7t5v0__aoi21_1",
     "gf180mcu_fd_sc_mcu7t5v0__oai21_1",
     "gf180mcu_fd_sc_mcu7t5v0__oai32_*",
-    "gf180mcu_fd_sc_mcu7t5v0__oai33_*"
+    "gf180mcu_fd_sc_mcu7t5v0__oai33_*",
+    "gf180mcu_fd_sc_mcu7t5v0__and2_1",
+    "gf180mcu_fd_sc_mcu7t5v0__oai211_1",
+    "gf180mcu_fd_sc_mcu7t5v0__nor4_*",
+    "gf180mcu_fd_sc_mcu7t5v0__aoi221_*"
   ],
   "MAX_FANOUT_CONSTRAINT": 8,
   "CTS_SINK_CLUSTERING_SIZE": 6,

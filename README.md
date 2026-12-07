@@ -156,3 +156,8 @@ the host state machine initializes, polls, requests, verifies and enables.
 RTL/model were written for this project from register-interface facts; no
 third-party driver source was copied. Historical FUSB302B results are under
 docs/archive/fusb302 and its source remains in Git history.
+
+The optimized host stores only the ADC window result after a fresh VBUS read,
+removing the eight-bit sampled-voltage register. It invalidates that result on
+changed targets, new GO commands, detach/reset and staging-goal changes. The
+request/contract/completion checks and two fresh poll qualifications remain.

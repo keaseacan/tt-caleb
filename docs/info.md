@@ -22,8 +22,8 @@ to PPS/fixed establishes SPR before EPR exit. No request exceeds 24 V.
 Run `python3 scripts/run_tests.py` with Python and Icarus Verilog. Tests exercise
 real I2C pins against an independent device/source model.
 
-Use stable 3.3 V, select the project, supply 10 MHz, and hold reset low for >=10
-clocks. Start without a load and with all DIP switches OFF. Connect each data
+Use stable 3.3 V. Assert reset before selecting or reselecting the project;
+supply 10 MHz and keep reset low for >=10 clocks after selection. Start without a load and with all DIP switches OFF. Connect each data
 switch to 3.3 V with its own 10 kOhm pull-down. For PPS strap uio[6] high.
 Set the byte/mode >=1 ms before pressing APPLY, hold through ACK, and allow
 >=25 ms high and >=25 ms release. DIP or mode changes alone do nothing.

@@ -65,3 +65,8 @@ References: [GPIO interface](https://tinytapeout.com/specs/gpio/),
 [GF180 top-level template](https://github.com/TinyTapeout/ttgf-verilog-template/blob/main/src/project.v).
 The general GPIO page's SKY130 electrical figures are not GF180 signoff data;
 use the GF180 flow and board supply requirements for electrical checks.
+
+The optimized host stores only the ADC window result after a fresh VBUS read,
+removing the eight-bit sampled-voltage register. It invalidates that result on
+changed targets, new GO commands, detach/reset and staging-goal changes. The
+request/contract/completion checks and two fresh poll qualifications remain.

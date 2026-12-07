@@ -85,3 +85,10 @@ Complete schematic/protection/rating/layout review before PCB ordering.
 Use a PD analyzer, calibrated meter, scope and electronic load for validation.
 
 See [combined mode encoding and transition rules](combined-candidate.md).
+
+## Selection and reset
+
+Assert the dedicated rst_n low before selecting/reselecting this project.
+Keep it low for at least ten 10 MHz clock cycles after selection, then release.
+LOAD_EN is disabled during reset/deselection and needs an external pull-down.
+Do not rely on register retention across selection or chip power changes.
