@@ -1,4 +1,4 @@
-"""Compile and simulate the policy and pin-level system benches with Icarus."""
+"""Compile and simulate the HUSB238A pin-level and production benches."""
 from __future__ import annotations
 
 import argparse
@@ -15,17 +15,16 @@ def main() -> None:
     build = root / "build"
     build.mkdir(exist_ok=True)
     sources = sorted((root / "src").glob("*.v"))
-    for bench in ("policy", "system", "production"):
+    for bench in ("husb", "husb_production"):
         image = build / f"{bench}.vvp"
         tests = [root / "test" / f"tb_{bench}.v"]
-        if bench in ("system", "production"):
-            tests.append(root / "test" / "fusb302_model.v")
+        tests.append(root / "test" / "husb238a_model.v")
         subprocess.run(
             [args.iverilog, "-g2012", "-s", f"tb_{bench}", "-o", str(image),
              *map(str, sources), *map(str, tests)], check=True, cwd=root,
         )
         subprocess.run([args.vvp, str(image)], check=True, cwd=root)
-    print("All USB-PD RTL scenarios passed.")
+    print("All HUSB238A RTL scenarios passed.")
 
 
 if __name__ == "__main__":

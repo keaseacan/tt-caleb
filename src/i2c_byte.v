@@ -22,8 +22,9 @@ module i2c_byte #(
     localparam integer TIMEOUT_LAST = TIMEOUT_MS-1;
     reg [DW-1:0] divider;
     reg [TW-1:0] timeout_count;
-    reg [1:0] op;
-    (* fsm_encoding="binary" *) reg [1:0] phase;
+    // These are a sampled command and a phase counter, not independent FSMs.
+    // Keep their literal binary values through synthesis.
+    (* fsm_encoding="none" *) reg [1:0] op,phase;
     reg [3:0] bit_index;
     reg [7:0] shift;
     // A completed read remains in shift until the next command is accepted.

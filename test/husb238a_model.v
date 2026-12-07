@@ -1,0 +1,160 @@
+`timescale 1ns/1ps
+`default_nettype none
+// Independent register-level device/charger model. No PD analog simulation.
+module husb238a_model #(
+    parameter integer CLK_HZ=1000000,
+    parameter integer ATTACH_MS=2
+)(
+    input wire clk,physical_attach,acknowledge,reject_next,stall,
+    input wire device_fault,thermal_fault,bad_adc,
+    input wire [4:0] source_caps,
+    inout wire scl,sda,
+    output reg [7:0] actual_volts,
+    output reg [15:0] request_count,
+    output reg device_attached
+);
+    localparam IDLE=0,ADDRESS=1,REGISTER=2,WRITE=3,READ=4,SLAVE_ACK=5,
+        MASTER_ACK=6,WAIT_STOP=7;
+    integer phase=IDLE,after_ack=IDLE,bit_count=0,ack_phase=0;
+    reg slave_low=0,ack_ok=0,read_load=0;
+    reg [7:0] shift=0,tx_byte=0,pointer=0;
+    reg [7:0] registers[0:255];
+    reg [6:0] nine_current=30;
+    reg [7:0] contract_current=125;
+    reg [3:0] contract_code=0,target_code=0;
+    reg [7:0] adc=0;
+    reg completion_rejected=0;
+    integer attach_age=0,ams_age=0,voltage_age=0,i;
+    wire enabled=registers[2][3];
+    assign sda=slave_low ? 1'b0 : 1'bz;
+    function [7:0] volts;
+        input [3:0] code;
+        begin case(code)
+            1: volts=5; 2: volts=9; 3: volts=12; 4: volts=15; 5: volts=20;
+            default: volts=0;
+        endcase end
+    endfunction
+    task write_register;
+        input [7:0] address,value;
+        reg [4:0] selected;
+        begin
+`ifdef HUSB_TRACE
+            $display("model write %h=%h at %0t",address,value,$time);
+`endif
+            case(address)
+                8'h02,8'h0d,8'h0e,8'h0f,8'h19: registers[address]=value;
+                8'h18: begin
+                    if(value!=1 || !enabled || !device_attached || ams_age!=0 || stall)
+                        $fatal(1,"model: invalid or busy HUSB238A command");
+                    selected=registers[8'h19][7:3];
+                    if(selected<1 || selected>5 || !source_caps[selected-1] ||
+                        registers[8'h19][2:0]!=0 || (selected==2 && nine_current<10))
+                        $fatal(1,"model: unsupported HUSB238A voltage selection");
+                    if(registers[8'h0d]!=0 || registers[8'h0e]!=8'h24 || registers[8'h0f]!=3)
+                        $fatal(1,"model: missing fixed-only HUSB238A initialization");
+                    target_code={1'b0,selected[2:0]};
+                    ams_age=CLK_HZ/125; // 8 ms until contract register changes.
+                    completion_rejected=reject_next;
+                    request_count=request_count+1;
+                end
+                default: $fatal(1,"model: unexpected register write %h",address);
+            endcase
+        end
+    endtask
+    function [7:0] read_register;
+        input [7:0] address;
+        begin case(address)
+            8'h63: read_register={(ams_age!=0 || stall),3'b000,thermal_fault,2'b00,device_attached};
+            8'h64: read_register={3'b000,device_attached,1'b0,1'b1,device_fault,1'b0};
+            8'h65: read_register=8'h10;
+            8'h66,8'h69: read_register=0;
+            8'h67: read_register={contract_code,4'b0000};
+            8'h68: read_register=contract_current;
+            8'h6a: read_register={source_caps[0] && device_attached,7'd30};
+            8'h6b: read_register={source_caps[1] && device_attached,nine_current};
+            8'h6c: read_register={source_caps[2] && device_attached,7'd30};
+            8'h6d: read_register={source_caps[3] && device_attached,7'd30};
+            8'h6e: read_register={source_caps[4] && device_attached,7'd30};
+            8'h87: read_register=bad_adc ? 8'd200 : adc;
+            default: read_register=registers[address];
+        endcase end
+    endfunction
+    initial begin
+        for(i=0;i<256;i=i+1) registers[i]=0;
+        registers[2]=3;
+        actual_volts=0; request_count=0; device_attached=0;
+    end
+    always @(posedge clk) begin
+        if(!physical_attach || !enabled) begin
+            device_attached=0; attach_age=CLK_HZ*ATTACH_MS/1000;
+            contract_code=0; adc=0; actual_volts=0; ams_age=0; voltage_age=0;
+        end else if(!device_attached) begin
+            if(attach_age!=0) attach_age=attach_age-1;
+            else begin
+                device_attached=1;
+                // Deliberately boot at an autonomous high contract. The host
+                // must explicitly select/verify 5 V before enabling its load.
+                contract_code=source_caps[4] ? 5 : 1;
+                actual_volts=volts(contract_code); adc=actual_volts*8;
+            end
+        end else begin
+            if(ams_age!=0 && !stall) begin
+                ams_age=ams_age-1;
+                if(ams_age==0 && !completion_rejected) begin
+                    contract_code=target_code;
+                    voltage_age=CLK_HZ/250; // ADC/power path settles 4 ms later.
+                end
+            end
+            if(voltage_age!=0) begin
+                voltage_age=voltage_age-1;
+                if(voltage_age==0) begin actual_volts=volts(contract_code); adc=actual_volts*8; end
+            end
+        end
+    end
+    always @(negedge sda) if(scl===1'b1) begin
+        phase=ADDRESS; bit_count=0; shift=0; slave_low=0;
+    end
+    always @(posedge sda) if(scl===1'b1) begin phase=IDLE; slave_low=0; end
+    always @(posedge scl) begin
+        if(phase==ADDRESS || phase==REGISTER || phase==WRITE) begin
+            shift={shift[6:0],sda};
+            if(bit_count==7) begin
+                bit_count=0; ack_ok=1; ack_phase=0;
+                if(phase==ADDRESS) begin
+`ifdef HUSB_TRACE
+                    $display("model address byte %h at %0t",shift,$time);
+`endif
+                    ack_ok=acknowledge && shift[7:1]==7'h42;
+                    after_ack=!ack_ok ? WAIT_STOP : (shift[0] ? READ : REGISTER);
+                end else if(phase==REGISTER) begin pointer=shift; after_ack=WRITE; end
+                else begin write_register(pointer,shift); pointer=pointer+1'b1; after_ack=WRITE; end
+                phase=SLAVE_ACK;
+            end else bit_count=bit_count+1;
+        end else if(phase==SLAVE_ACK) ack_phase=1;
+        else if(phase==READ) begin
+            if(bit_count==7) begin phase=MASTER_ACK; bit_count=0; end
+            else bit_count=bit_count+1;
+        end else if(phase==MASTER_ACK) begin
+            if(sda===1'b0) $fatal(1,"model: host must use single-register reads");
+            else phase=WAIT_STOP;
+        end
+    end
+    always @(negedge scl) begin
+        if(phase==SLAVE_ACK) begin
+            if(ack_phase==0) slave_low=ack_ok;
+            else begin
+                slave_low=0; phase=after_ack;
+                if(phase==READ) begin
+                    tx_byte=read_register(pointer); pointer=pointer+1'b1;
+                    slave_low=!tx_byte[7]; read_load=0; bit_count=0;
+                end
+            end
+        end else if(phase==READ) begin
+            if(read_load) begin
+                tx_byte=read_register(pointer); pointer=pointer+1'b1;
+                read_load=0; bit_count=0;
+            end
+            slave_low=!tx_byte[7-bit_count];
+        end else slave_low=0;
+    end
+endmodule

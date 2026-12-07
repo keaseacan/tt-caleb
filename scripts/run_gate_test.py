@@ -17,11 +17,13 @@ def main() -> None:
     build=root/'build'
     build.mkdir(exist_ok=True)
     image=build/'gate-production.vvp'
-    sources=[args.cells.resolve(),args.primitives.resolve(),args.netlist.resolve(),
-        root/'test/fusb302_model.v',root/'test/tb_production.v']
-    subprocess.run([args.iverilog,'-g2012','-DFUNCTIONAL','-s','tb_production',
+    timescale=build/'gate-timescale.v'
+    timescale.write_text('`timescale 1ns/1ps\n')
+    sources=[timescale,args.cells.resolve(),args.primitives.resolve(),args.netlist.resolve(),
+        root/'test/husb238a_model.v',root/'test/tb_husb_production.v']
+    subprocess.run([args.iverilog,'-g2012','-DFUNCTIONAL','-s','tb_husb_production',
         '-o',str(image),*map(str,sources)],check=True,cwd=root)
-    subprocess.run([args.vvp,str(image)],check=True,cwd=root)
+    subprocess.run([args.vvp,'-i',str(image)],check=True,cwd=root)
     print('Gate-level production scenarios passed (functional cells; no SDF).')
 
 

@@ -1,24 +1,22 @@
 project:
-  title: "Fixed-voltage USB-PD sink"
+  title: "USB-PD voltage selector"
   author: "Caleb"
   discord: ""
-  description: "Hardware PD 2.0 sink using FUSB302B; UP/DOWN select advertised fixed voltages"
+  description: "Hardware UP/DOWN voltage selector for HUSB238A; no MCU firmware"
   language: "Verilog"
   clock_hz: 10000000
-  # 1x2 completed routing and precheck; see docs/physical-results.md for warnings.
-  tiles: "1x2"
+  tiles: "1x1"
   top_module: "tt_um_caleb_pd_sink"
   source_files:
     - "tt_um_caleb_pd_sink.v"
     - "button_debounce.v"
-    - "pd_fixed_policy.v"
-    - "fusb302_host.v"
+    - "husb238a_control.v"
     - "i2c_register.v"
     - "i2c_byte.v"
 pinout:
   ui[0]: "UP"
   ui[1]: "DOWN"
-  ui[2]: ""
+  ui[2]: "HUSB238A FAULT (active high)"
   ui[3]: ""
   ui[4]: ""
   ui[5]: ""

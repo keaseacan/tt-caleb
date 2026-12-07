@@ -1,99 +1,109 @@
-# Tiny Tapeout USB-PD sink
+# USB-PD voltage selector
 
-RTL prototype for **Tiny Tapeout GF 26f / GF180**: a hardware state machine
-controls an external **FUSB302BMPX** over I2C. No MCU runs the PD negotiation.
+A hardware UP/DOWN controller for an external **HUSB238A**, targeting **one
+Tiny Tapeout GF180 tile**. No MCU firmware executes the button/voltage control.
+The HUSB238A runs the USB-C and USB-PD protocols.
 
-## Behaviour
+This is experimental silicon: RTL and physical checks do not establish
+interoperability with a real HUSB238A, charger, cable or power board. Read
+[validation](docs/validation.md) and [physical results](docs/physical-results.md).
 
-- UP/DOWN step through the advertised **fixed** 5, 9, 12, 15 and 20 V offers in
-  ascending voltage order. Unavailable voltages are skipped; the ends do not wrap.
-- Prefers 5 V on attach, or the lowest usable offer if 5 V cannot supply the
-  configured current. Default requested current is **1 A**; offers below that
-  current are not used. The current is a synthesis parameter, not a current
-  limit implemented inside the ASIC.
-- Uses PD 2.0 messages and sink/UFP roles. PPS, AVS, EPR, role swaps, cable
-  discovery, USB data and charging control are outside this version's scope.
-- Switches the external load off before requesting another voltage, and enables
-  it only after the Request has been acknowledged and Accept + PS_RDY received.
-- Reject/Wait during a button-initiated change restores the previous contract.
-- Answers Get_Sink_Cap and rejects role-swap requests. Handles Soft Reset,
-  received Hard Reset, duplicate MessageIDs and bounded Hard Reset recovery.
-  Recovery prefers the last confirmed voltage if it remains available.
-- FAULT_N immediately gates off LOAD_EN and is latched. Unplug or reset to clear.
-- Optional two-digit display shows the confirmed voltage (`05`, `09`, `12`,
-  `15`, `20`), `--` while there is no confirmed contract, and `Er` on error.
+## What it does
 
-The external charger sets VBUS. The ASIC does not generate or regulate power.
+- Starts by requesting 5 V, or the lowest usable advertised voltage.
+- UP/DOWN step through available fixed **5, 9, 12, 15 and 20 V** offers.
+  Missing offers and offers below 1 A are skipped; the ends do not wrap.
+- Disables the external load during a requested voltage change.
+- Requires two consecutive checks of attachment, completed PD communication,
+  idle AMS, matching contract, at least 1 A contract capacity, and measured
+  VBUS within the programmed voltage window before enabling the load.
+- Monitors HUSB238A status and VBUS, with an active-high HUSB238A fault input
+  and an active-low external eFuse fault input that immediately gate LOAD_EN.
+- Shows the confirmed voltage on an optional two-digit display, `--` while
+  unconfirmed, and `Er` after an error.
 
-## Status and limitations
+The **1 A threshold is a capacity check**, not a programmed 1 A PD request or
+a current regulator. The HUSB238A chooses its RDO current; use an external
+current limiter appropriate to the load. PPS, AVS and EPR are outside this build.
 
-This is a first local implementation, **not a fabrication-ready or USB-IF
-certified design**. See [validation.md](docs/validation.md) for the checks that
-actually ran. It has not been tested with a real FUSB302B, charger or load.
+Default clock is **10 MHz**, I2C is **100 kHz**, button debounce is **20 ms**,
+polling is approximately **10 ms**, and negotiation timeout is **1.2 s**.
+Buttons pressed during negotiation are ignored. Request rejection or an
+unconfirmed voltage leaves the load off and eventually reports an error.
+Protocol/status faults clear after a detected detach; an I2C bus error requires
+reset. External fault latches clear on reset or a detected detach.
 
-The **1x1 trial failed placement**. The **1x2 trial completed the physical flow
-and Tiny Tapeout precheck**, with worst setup slack +24.635 ns and hold slack
-+0.370 ns at 10 MHz across nine corners. An independent local run matched these
-timing results. **Slew and clock-fanout warnings remain**; this is not complete
-physical signoff. See [physical-results.md](docs/physical-results.md) for the
-measured results, constraints and remaining work. The official workflow currently
-uses `ttgf26c`; confirm final GF26f submission requirements before tapeout.
+## Understanding the files
 
-Default clock is 10 MHz and I2C is 100 kHz. Changing the supplied clock requires
-matching the RTL parameter, metadata and timing constraint. The optional display
-needs external digit drivers; the demo board's single digit is not a drop-in
-two-digit display.
+Verilog describes circuits that operate together on each clock edge. A state
+machine is a register holding the current step, plus logic deciding the next
+step. This design follows: initialize HUSB238A -> poll -> select voltage ->
+request -> verify -> enable load.
 
-PS_RDY is treated as voltage confirmation. There is no independent VBUS-window
-measurement in this version. FIFO CRC validation, GoodCRC timing and physical
-signalling rely on the FUSB302B. Unsupported/malformed protocol traffic and fault
-recovery need further interoperability review before attaching a valuable load.
-
-The Tiny Tapeout carrier may use its RP2040 to select the project and provide
-the clock. That RP2040 does not execute this negotiator. A standalone carrier
-still needs power, clock and Tiny Tapeout project-selection circuitry.
-
-## Files
-
-| File | Role |
+| File | Purpose |
 |---|---|
-| `src/tt_um_caleb_pd_sink.v` | Tiny Tapeout wrapper, timebase, display and load guard |
-| `src/button_debounce.v` | Synchronization and 20 ms button debounce |
-| `src/pd_fixed_policy.v` | Fixed-voltage selection and negotiation state machine |
-| `src/fusb302_host.v` | Attachment, register setup, FIFOs, packet parsing and MessageIDs |
-| `src/i2c_register.v` | Register/FIFO transactions with repeated START reads |
-| `src/i2c_byte.v` | Open-drain I2C, acknowledgement and clock-stretch timeout |
-| `test/tb_policy.v` | Policy scenarios independent of the physical interface |
-| `test/fusb302_model.v` | Behavioural FUSB302B I2C slave and charger model |
-| `test/tb_system.v` | Integration tests through the actual I2C pins |
+| `src/tt_um_caleb_pd_sink.v` | Pin connections, millisecond timer, buttons, display and final load guard |
+| `src/husb238a_control.v` | HUSB238A configuration, voltage selection, polling and confirmation |
+| `src/button_debounce.v` | Converts a bouncing physical button into one press pulse |
+| `src/i2c_register.v` | I2C register writes and reads with a repeated START |
+| `src/i2c_byte.v` | Drives SCL/SDA low or releases them; handles ACK and clock stretching |
+| `test/husb238a_model.v` | Independent simulated device and charger |
+| `test/tb_husb.v` | Integration and failure scenarios |
+| `test/tb_husb_production.v` | Public-pin test using the exact production settings |
+| `info.yaml` | Project metadata, source list, pins and 1x1 allocation |
+| `src/config.json` | Clock constraint and physical-flow settings |
 
-## Run simulations
+## Edit and test
 
-Install Python 3 and Icarus Verilog (`iverilog` and `vvp`), then:
+Install Python 3 and Icarus Verilog (`iverilog`, `vvp`), then:
 
 ```sh
 python scripts/run_tests.py
 ```
 
-For tool binaries outside PATH:
+Change a small piece of RTL, add a scenario that checks the intended behavior,
+run the tests, then commit and push. GitHub Actions runs RTL tests, documentation
+and the GF180 layout flow. Inspect the reports as well as the workflow result.
+Generated files belong in ignored `build/` and `runs/` directories.
+
+Gate testing uses the same production bench with GF180's cell models:
 
 ```sh
-python scripts/run_tests.py --iverilog /path/to/iverilog --vvp /path/to/vvp
+python scripts/run_gate_test.py --netlist /path/to/design.nl.v \
+  --cells /path/to/gf180mcu_fd_sc_mcu7t5v0.v \
+  --primitives /path/to/primitives.v
 ```
 
-The script requires successful compilation and successful simulation for each
-bench. Generated simulation files go in `build/`, not in the source tree.
+This is a functional gate test, without SDF. An attempted timing-annotated run
+encountered unsupported timing checks and unmatched library paths in Icarus;
+it is not a valid timed-simulation result. OpenSTA checks setup/hold using the
+extracted parasitics. Scripts also accept `--iverilog` and `--vvp` paths.
 
-## Connections and references
+## Hardware and submission
 
-See [hardware.md](docs/hardware.md) for the proposed pin allocation and external
-board. The primary implementation references are:
+Use **HUSB238A at 7-bit address 0x42**, with ADDR/ORIENT strapped to ground
+through the datasheet resistor. HUSB238 (without A) and FUSB302B are different
+devices and cannot use this register protocol. See [hardware](docs/hardware.md).
 
-- [onsemi FUSB302B datasheet, Rev. 5](https://www.onsemi.com/pdf/datasheet/fusb302b-d.pdf)
-- [Official Tiny Tapeout GF180 template](https://github.com/TinyTapeout/ttgf-verilog-template)
-- [Earlier project discussed in this chat](https://github.com/jianqianggu/Art_science_tapeout/commit/0b8807b94a2ab075a419fc798336a263278700cc)
+The carrier can use its RP2040 to select the project and supply the clock.
+It does not perform this controller's voltage selection. The ASIC requires
+power, reset, clock and project selection.
 
-The Verilog and tests here were written for this prototype; the earlier project's
-source files were not copied. Pin names partly follow the discussed FUSB302B
-daughterboard convention. The current GF template was inspected for metadata and
-flow settings; final GF26f-specific requirements must be checked before submission.
+The workflow uses the official `ttgf26c` GF180 action baseline used by the
+GF26f wizard. The submission portal must receive a successful revision of the
+actual design; creating a GitHub pull request alone does not update a submission.
+
+The earlier FUSB302B design is preserved in Git history, including commit
+`7a80668`, and the original two-tile [draft PR #1](https://github.com/keaseacan/tt-caleb/pull/1).
+Its measured results are archived under `docs/archive/fusb302/`.
+
+## References
+
+- [Hynetek HUSB238A product page](https://en.hynetek.com/2643.html)
+- [HUSB238A datasheet Rev. 0.2](https://www.hynetek.com/uploadfiles/site/219/news/ebc04ecb-03e3-4e21-bf36-24dd12fb4448.pdf)
+- [HUSB238A Register Information Rev. 0.1, publicly linked copy](https://github.com/user-attachments/files/19175526/HUSB238A.Register.Information.Rev0.1.pdf)
+- [Official GF180 template](https://github.com/TinyTapeout/ttgf-verilog-template)
+
+The RTL and device model were written for this project. Register-interface
+facts were checked against the HUSB238A documents; no third-party driver source
+was copied.
