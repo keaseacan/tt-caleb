@@ -1,57 +1,34 @@
-# External board and pin allocation
+# PPS board connections
 
-## Architecture
+The HUSB238A handles USB-C/PD. The ASIC captures DIP settings, controls I2C,
+checks contract/voltage status and gates an external load switch. This is a
+connection specification, not a reviewed schematic, PCB or final BOM.
+All GPIOs use 3.3 V logic and a common ground. This candidate's pins differ
+from the accepted fixed-PDO build and the five-switch AVS alternative.
 
-```mermaid
-flowchart LR
-    BTN[DIP switches + APPLY] --> ASIC[Tiny Tapeout: selection, checks, I2C]
-    ASIC <-->|3.3 V I2C| HUSB[HUSB238A: USB-C and PD engine]
-    USB[USB-C charger] <-->|CC1 / CC2| HUSB
-    USB -->|VBUS| POWER[Protected, current-limited load switch]
-    ASIC -->|LOAD_EN| POWER
-    POWER --> LOAD[Load]
-    POWER -->|FAULT_N| ASIC
-    HUSB -->|FAULT| ASIC
-    ASIC --> READOUT[Parallel voltage/status outputs]
-```
-
-The HUSB238A performs PD negotiation. The ASIC selects voltages and qualifies
-the reported contract and VBUS measurement before enabling the external load.
-The board is a connection specification, not a reviewed PCB or final BOM.
-This branch adds a 15..28 V EPR AVS candidate. See [AVS scope](avs-candidate.md).
-Components for a 20 V prototype need review before any 28 V test. The charger
-and cable must support EPR. The DIP/APPLY interface uses the pinout below. The
-display pins provide a parallel voltage/status byte.
-
-## ASIC pins
+## ASIC connections
 
 | Pin | Signal | Connection |
 |---|---|---|
-| ui[0] | APPLY | Active-high button to 3.3 V, 10 kOhm pull-down |
-| ui[1] | Unused | Tie low |
-| ui[2] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high at 3.3 V |
-| ui[7:3] | TARGET_VOLTS[4:0] | DIP switches to 3.3 V, each with 10 kOhm pull-down; ui[3] is LSB |
-| uo[4:0] | VOLTS | Confirmed voltage as a binary integer; zero while LOAD_EN is low |
-| uo[5] | AVS | High for a qualified AVS contract with LOAD_EN high |
-| uo[6] | ERROR | Latched protocol or external fault |
-| uo[7] | WAITING | No confirmed contract, no latched error |
-| uio[0] | SCL | Open drain; pull up to 3.3 V |
-| uio[1] | SDA | Open drain; pull up to 3.3 V |
-| uio[2] | INT_N | Optional interrupt connection; polling is used |
-| uio[3] | FAULT_N | Active-low external eFuse fault; pull up to 3.3 V |
-| uio[4] | LOAD_EN | Downstream switch enable, external pull-down |
-| uio[5] | READY | Qualified internal contract; accepts nonzero target, can be high while OFF |
-| uio[6] | REJECT | Last attempted target rejected |
-| uio[7] | ACK | Debounced APPLY captured, clears after debounced release |
+| ui[7:0] | TARGET[7:0] | Eight DIP switches to 3.3 V, individual 10 kOhm pull-downs; ui[0] is LSB |
+| uio[0] | SCL | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
+| uio[1] | SDA | Open drain, proposed 4.7 kOhm pull-up to 3.3 V |
+| uio[2] | APPLY | Active-high button to 3.3 V, 10 kOhm pull-down |
+| uio[3] | FAULT_N | Active-low external eFuse fault, pull-up to 3.3 V |
+| uio[4] | LOAD_EN | Downstream power-switch enable, external pull-down |
+| uio[5] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high, defined logic level |
+| uio[6] | PPS_MODE | High: PPS; low: fixed PDO. Strap or switch, hold stable through capture |
+| uio[7] | ACK | APPLY captured; high until debounced release |
+| uo[0] | READY | Internal contract qualified; can accept a nonzero target |
+| uo[1] | REJECT | Last capture failed local validation or was busy |
+| uo[2] | ERROR | Latched protocol, bus or external fault |
+| uo[3] | WAITING | No qualified internal contract, no error |
+| uo[4] | PPS_ACTIVE | Qualified PPS with downstream load enabled |
+| uo[5] | Reserved | Always low |
+| uo[6] | LOAD_ON | Mirror of LOAD_EN |
+| uo[7] | ATTACHED | Last polled attachment state |
 | clk | Clock | 10 MHz |
-| rst_n | Reset | Active low; hold for at least ten clock cycles |
-
-The optional seven-segment driver was removed to fit AVS with stronger cells.
-A standalone numeric display needs external decoding; the devkit can read the
-parallel bits directly. All ASIC signals are 3.3 V logic with
-common ground. VBUS and high-voltage gate-drive nodes stay on the power board.
-
-See [DIP timing, encodings and handshake](avs-candidate.md#dip-switches-and-apply).
+| rst_n | Reset | Active low; hold at least ten clocks |
 
 ## HUSB238A wiring
 
@@ -61,9 +38,9 @@ See [DIP timing, encodings and handshake](avs-candidate.md#dip-switches-and-appl
 | GND / exposed pad (17) | Common ground |
 | ADDR/ORIENT (8) | 900 kOhm to GND, selecting I2C address **0x42** |
 | SDA (9), SCL (10) | uio[1], uio[0]; proposed 4.7 kOhm pull-ups to 3.3 V |
-| INT_N (11) | uio[2], pull-up to 3.3 V; optional for this polling build |
+| INT_N (11) | Not connected to ASIC; optional board test point with pull-up |
 | EN_N (12) | Low to enable the device's operation |
-| FAULT/OUT2 (13) | ui[2]; ASIC configures fault indication, normal polarity |
+| FAULT/OUT2 (13) | uio[5]; ASIC configures fault indication, normal polarity |
 | FLGIN (14) | Defined low if unused; follow the selected protection circuit |
 | CC1 (3), CC2 (4) | Corresponding USB-C CC pins with suitable protection |
 | VBUS (16) | Connector VBUS per the manufacturer reference circuit |
@@ -76,34 +53,24 @@ Check the exact purchased suffix/package against its current datasheet before
 PCB fabrication. HUSB238 (without A), FUSB302B and HUSB238A are not interchangeable.
 The HUSB238A provides Rd internally; do not add duplicate CC pull-downs.
 
-## Power and fault behavior
+## Power, measurement and faults
 
-- The HUSB238A may initially negotiate an autonomous contract before the ASIC
-  requests 5 V. Rate all upstream parts for the device's actual startup behavior
-  and include independent hardware overvoltage protection.
-- LOAD_EN controls a separate downstream, current-limited power path. It is held
-  low through reset, deselection, startup and unconfirmed voltage transitions.
-- Fixed-PDO 1 A checks measure available/contracted capacity; the HUSB238A chooses
-  that RDO current. EPR AVS explicitly requests 1 A. Neither limits load current.
-  Set the external eFuse limit separately.
-- The ASIC uses the HUSB238A's internal VBUS ADC, not an independent ASIC ADC.
-  Fixed-PDO acceptance codes correspond to approximately +/-5% around each target.
-  The AVS window is +/-375 mV to distinguish adjacent 1 V targets; real ADC
-  accuracy and source settling remain to be validated. The measurement encoding
-  is not used to qualify requests above 28 V.
-- Raw HUSB_FAULT high or external FAULT_N low immediately gates LOAD_EN low.
-  Fault latching uses synchronized samples. Detach/status changes are detected
-  by polling, so their response is bounded by the poll/transaction interval.
-- A failed PD negotiation leaves the load disconnected; reset or detach to recover.
-  Invalid/unsupported/busy DIP captures set REJECT and leave the load off, but
-  the next valid APPLY can recover. OFF does not remove upstream VBUS. Reset
-  reapplies the DIP setting; use DIP=0 for an OFF restart.
-  I2C communication failures latch until reset.
+- Independently protect and current-limit the power path. PPS requests 1 A;
+  fixed-mode >=1 A checks qualify capacity while HUSB238A chooses RDO current.
+- HUSB238A may autonomously negotiate a higher startup VBUS before the ASIC
+  selects 5 V. The controller can also survive reset in an earlier EPR contract.
+  Rate all upstream components and protect for these cases; 21 V requested
+  maximum is not a physical overvoltage clamp.
+- LOAD_EN stays low during reset, deselection, unqualified startup/transitions,
+  invalid/OFF inputs and faults. Raw HUSB_FAULT high/FAULT_N low inhibits it
+  immediately; the synchronized latch clears on reset or detected detach.
+- The 125 mV/count ADC provides a coarse +/-375 mV PPS check. Fresh completion
+  and matched contract qualify fine requests; actual 100 mV accuracy is untested.
+- Attachment/status changes have polling latency. Failed PD negotiation needs
+  reset/detach; bus errors need reset. A locally rejected input can recover with
+  valid APPLY. Reset reapplies current switches; DIP=0 boots OFF.
 
-Bring up from the carrier's stable 3.3 V supply first. A self-powered board
-needs a regulator that remains powered through PD resets and tolerates startup
-VBUS, as well as clock/project-selection circuitry.
-
-Complete the schematic, protection choice, component voltage/current ratings,
-power sequencing and layout review before ordering a PCB. Validate with a PD
-analyzer, oscilloscope and electronic load before connecting a final load.
+Use the carrier's stable supply for first tests. A self-powered board needs
+a regulator surviving PD resets/startup VBUS, clock and project selection.
+Complete schematic/protection/rating/layout review before PCB ordering.
+Use a PD analyzer, calibrated meter, scope and electronic load for validation.

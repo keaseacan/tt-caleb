@@ -23,31 +23,31 @@ module tt_um_caleb_pd_sink #(
     always @(posedge clk)
         if(rst || tick_ms) prescale<=0;
         else prescale<=prescale+1'b1;
-    // DIP bits ui[7:3] are held stable before APPLY and until ACK. A single
+    // DIP bits ui[7:0] are held stable before APPLY and until ACK. A single
     // debouncer synchronizes APPLY; changing DIP bits alone does not request PD.
     wire apply_press,apply_level;
     button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) apply_button (
-        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(ui_in[0]),
+        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(uio_in[2]),
         .press(apply_press),.stable(apply_level));
-    wire [4:0] requested_volts=ui_in[7:3];
+    wire [7:0] requested_volts=ui_in;
+    wire requested_pps=uio_in[6];
     wire host_ready,request_accepted;
-    reg boot_pending,request_enabled,ack,rejected;
+    reg boot_pending,request_enabled,rejected;
+    wire ack=apply_level && !apply_press;
     wire request_event=apply_press || (boot_pending && host_ready);
     wire set_voltage=request_event && host_ready && requested_volts!=0;
 
     wire scl_low,sda_low,attached,host_fault;
     wire [4:0] capabilities;
-    wire [2:0] selected;
-    wire [4:0] selected_volts;
-    wire selected_avs;
+    wire selected_pps;
     wire contract_valid,busy;
     husb238a_control #(.CLK_HZ(CLK_HZ),.I2C_HZ(I2C_HZ),.STARTUP_MS(STARTUP_MS),
         .POLL_MS(POLL_MS),.TIMEOUT_MS(TIMEOUT_MS)) host (
         .clk(clk),.rst(rst),.tick_ms(tick_ms),
-        .set_voltage(set_voltage),.requested_volts(requested_volts),
+        .set_voltage(set_voltage),.requested_volts(requested_volts),.requested_pps(requested_pps),
         .scl_in(uio_in[0]),.sda_in(uio_in[1]),.scl_low(scl_low),.sda_low(sda_low),
         .attached(attached),.error(host_fault),.contract_valid(contract_valid),
-        .selected(selected),.selected_volts(selected_volts),.selected_avs(selected_avs),
+        .selected_pps(selected_pps),
         .request_accepted(request_accepted),
         .busy(busy),.capabilities(capabilities));
 
@@ -56,19 +56,17 @@ module tt_um_caleb_pd_sink #(
     reg fault_latched;
     always @(posedge clk) begin
         fault_sync<={fault_sync[0],uio_in[3]};
-        pd_fault_sync<={pd_fault_sync[0],ui_in[2]};
+        pd_fault_sync<={pd_fault_sync[0],uio_in[5]};
         if(rst) begin fault_sync<=0; pd_fault_sync<=0; fault_latched<=0; end
         else if(!attached) fault_latched<=0;
         else if(!fault_sync[1] || (contract_valid && pd_fault_sync[1])) fault_latched<=1;
     end
     wire error=host_fault || fault_latched;
-    assign host_ready=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !ui_in[2];
+    assign host_ready=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !uio_in[5];
     wire load_enable=request_enabled && host_ready;
     always @(posedge clk) begin
-        if(rst) begin boot_pending<=1; request_enabled<=0; ack<=0; rejected<=0; end
+        if(rst) begin boot_pending<=1; request_enabled<=0; rejected<=0; end
         else begin
-            if(!apply_level) ack<=0;
-            else if(apply_press) ack<=1;
             if(!attached) begin boot_pending<=1; request_enabled<=0; end
             else begin
                 if(request_event && host_ready) boot_pending<=0;
@@ -80,11 +78,12 @@ module tt_um_caleb_pd_sink #(
         end
     end
 
-    // Compact parallel readout: integer volts, AVS, error, waiting.
-    // Voltage and AVS fields are valid only while the qualified load is enabled.
-    assign uo_out=(ena && rst_n) ? {(!contract_valid && !error),error,
-        (selected_avs && load_enable),(load_enable ? selected_volts : 5'd0)} : 8'b0;
-    assign uio_out={ack,rejected,host_ready,load_enable,4'b0000};
-    assign uio_oe=(ena && rst_n) ? {4'b1111,2'b00,sda_low,scl_low} : 8'b0;
-    wire unused=&{ui_in[1],uio_in[7:4],uio_in[2],busy,capabilities,selected,1'b0};
+    // Status replaces the former integer-voltage byte. Fine PPS targets are
+    // visible on the DIP bank; verify actual voltage with external instruments.
+    assign uo_out=(ena && rst_n) ? {attached,load_enable,
+        1'b0,(selected_pps && load_enable),
+        (!contract_valid && !error),error,rejected,host_ready} : 8'b0;
+    assign uio_out={ack,2'b00,load_enable,4'b0000};
+    assign uio_oe=(ena && rst_n) ? {1'b1,2'b00,1'b1,2'b00,sda_low,scl_low} : 8'b0;
+    wire unused=&{uio_in[7],uio_in[4],busy,capabilities,1'b0};
 endmodule

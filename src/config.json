@@ -8,24 +8,12 @@
     "gf180mcu_fd_sc_mcu7t5v0__clkinv_1",
     "gf180mcu_fd_sc_mcu7t5v0__dff*_1",
     "gf180mcu_fd_sc_mcu7t5v0__inv_1",
-    "gf180mcu_fd_sc_mcu7t5v0__nand*_1",
-    "gf180mcu_fd_sc_mcu7t5v0__nor*_1",
     "gf180mcu_fd_sc_mcu7t5v0__aoi*_1",
     "gf180mcu_fd_sc_mcu7t5v0__oai*_1",
     "gf180mcu_fd_sc_mcu7t5v0__xor*_1",
-    "gf180mcu_fd_sc_mcu7t5v0__and*_1",
-    "gf180mcu_fd_sc_mcu7t5v0__aoi211_2",
-    "gf180mcu_fd_sc_mcu7t5v0__or*_1",
     "gf180mcu_fd_sc_mcu7t5v0__xnor*_1",
     "gf180mcu_fd_sc_mcu7t5v0__mux*_1",
-    "gf180mcu_fd_sc_mcu7t5v0__nor3_2",
-    "gf180mcu_fd_sc_mcu7t5v0__aoi22_2",
-    "gf180mcu_fd_sc_mcu7t5v0__nor4_2",
-    "gf180mcu_fd_sc_mcu7t5v0__oai211_2",
-    "gf180mcu_fd_sc_mcu7t5v0__aoi221_2",
-    "gf180mcu_fd_sc_mcu7t5v0__nor2_2",
-    "gf180mcu_fd_sc_mcu7t5v0__aoi21_2",
-    "gf180mcu_fd_sc_mcu7t5v0__oai32_*"
+    "gf180mcu_fd_sc_mcu7t5v0__nor3_1"
   ],
   "MAX_FANOUT_CONSTRAINT": 6,
   "CTS_SINK_CLUSTERING_SIZE": 6,
@@ -61,5 +49,6 @@
   "RSZ_CORNERS": [
     "max_ss_125C_3v00"
   ],
-  "CTS_ROOT_BUFFER": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+  "CTS_ROOT_BUFFER": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2",
+  "PL_MAX_DISPLACEMENT_Y": 200
 }

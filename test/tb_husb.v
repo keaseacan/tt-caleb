@@ -4,6 +4,8 @@ module tb_husb;
     reg clk=0;
     always #500 clk=!clk;
     reg rst_n=0,ena=1;
+    reg pps_mode=0;
+    reg [7:0] pps_target=0;
     reg [7:0] ui=5<<3;
     wire [7:0] uo,uio_out,uio_oe;
     tri1 scl,sda;
@@ -12,7 +14,7 @@ module tb_husb;
     reg [4:0] source_caps=5'b11011;
     assign scl=(uio_oe[0] && !uio_out[0]) || stretch ? 1'b0 : 1'bz;
     assign sda=(uio_oe[1] && !uio_out[1]) || sda_stuck ? 1'b0 : 1'bz;
-    wire [7:0] uio_in={4'b0000,power_fault_n,1'b1,sda,scl};
+    wire [7:0] uio_in={1'b0,pps_mode,ui[2],1'b0,power_fault_n,ui[0],sda,scl};
     wire load_on=uio_out[4] && uio_oe[4];
     wire [7:0] actual_volts;
     wire [15:0] requests;
@@ -20,7 +22,7 @@ module tb_husb;
     wire [7:0] expected_volts=dut.host.goal==0 ? 8'd5 : dut.host.goal==1 ? 8'd9 :
         dut.host.goal==2 ? 8'd12 : dut.host.goal==3 ? 8'd15 : 8'd20;
     tt_um_caleb_pd_sink #(.CLK_HZ(1000000),.STARTUP_MS(2),.DEBOUNCE_MS(3),
-        .POLL_MS(2),.TIMEOUT_MS(80)) dut(.ui_in(ui),.uo_out(uo),.uio_in(uio_in),
+        .POLL_MS(2),.TIMEOUT_MS(80)) dut(.ui_in(pps_mode ? pps_target : {3'b000,ui[7:3]}),.uo_out(uo),.uio_in(uio_in),
         .uio_out(uio_out),.uio_oe(uio_oe),.ena(ena),.clk(clk),.rst_n(rst_n));
     husb238a_model model(.clk(clk),.physical_attach(physical_attach),.acknowledge(acknowledge),
         .reject_next(reject_next),.stall(stall),.device_fault(device_fault),
@@ -47,7 +49,7 @@ module tb_husb;
         begin
             ui[7:3]=voltage; #1000000;
             ui[0]=1; #6000000;
-            if(uio_out[7]!==1 || uio_out[6]!==reject_expected[0])
+            if(uio_out[7]!==1 || uo[1]!==reject_expected[0])
                 $fatal(1,"DIP handshake wrong: target=%0d pins=%h",voltage,uio_out);
             ui[0]=0; #6000000;
             if(uio_out[7]!==0) $fatal(1,"ACK did not clear on release");
@@ -78,7 +80,7 @@ module tb_husb;
         old_requests=requests; apply_target(20,0);
         if(requests!=old_requests || !load_on) $fatal(1,"identical target renegotiated");
         apply_target(12,1); // Not advertised: no silent nearest-voltage substitution.
-        if(load_on || uo[6] || requests!=old_requests) $fatal(1,"unsupported PDO was requested");
+        if(load_on || uo[2] || requests!=old_requests) $fatal(1,"unsupported PDO was requested");
         source_caps=5'b11111; #15000000;
         apply_target(12,0); wait_load(12);
         // One capture per press, even if data changes after the ACK.
@@ -93,21 +95,21 @@ module tb_husb;
         if(load_on || requests!=old_requests) $fatal(1,"low-current PDO accepted");
         apply_target(5,0); wait_load(5); apply_target(12,0); wait_load(12);
         old_requests=requests; apply_target(0,0);
-        if(load_on || uo[4:0]!=0 || !uio_out[5] || requests!=old_requests)
+        if(load_on || uo[6]!=0 || !uo[0] || requests!=old_requests)
             $fatal(1,"OFF failed, changed upstream contract, or hid READY");
         apply_target(12,0); wait_load(12);
         // Reject every reserved/out-of-range code and allow recovery without reset.
         for(code=1;code<32;code=code+1) if(code!=5 && code!=9 && code!=12 && code!=15 && code!=20) begin
             old_requests=requests; apply_target(code,1);
-            if(load_on || uo[6] || requests!=old_requests) $fatal(1,"invalid code %0d accepted",code);
+            if(load_on || uo[2] || requests!=old_requests) $fatal(1,"invalid code %0d accepted",code);
         end
         apply_target(12,0); wait_load(12);
         // APPLY while busy is acknowledged/rejected, never queued. OFF also
         // cancels load enable through completion of an outstanding negotiation.
-        stall=1; #20000000; apply_target(20,1); stall=0; #20000000;
+        stall=1; #20000000; apply_target(20,1); stall=0; #40000000;
         if(load_on) $fatal(1,"busy request was queued or enabled old rail");
         apply_target(12,0); wait_load(12);
-        stall=1; #20000000; apply_target(0,0); stall=0; #20000000;
+        stall=1; #20000000; apply_target(0,0); stall=0; #40000000;
         if(load_on) $fatal(1,"OFF lost across busy completion");
         apply_target(12,0); wait_load(12);
         // A slave stretches an existing low clock period; pulling an idle or
@@ -147,7 +149,7 @@ module tb_husb;
         model.nine_current=30; model.five_current=5; ui[7:3]=9; reset_chip; wait_load(9);
         model.five_current=30; ui[7:3]=5; reset_chip; wait_load(5);
         ui[7:3]=31; reset_chip; #50000000;
-        if(load_on || !uio_out[5] || !uio_out[6] || uo[6])
+        if(load_on || !uo[0] || !uo[1] || uo[2])
             $fatal(1,"invalid boot target did not remain OFF and recoverable");
         apply_target(5,0); wait_load(5);
         // Reset in the middle of a slave-driven zero bit; the device is not

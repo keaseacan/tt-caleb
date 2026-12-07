@@ -4,13 +4,15 @@
 module husb238a_model #(
     parameter integer CLK_HZ=1000000,
     parameter integer ATTACH_MS=2,
-    parameter integer EPR_SUPPORTED=0
+    parameter integer EPR_SUPPORTED=0,
+    parameter integer PPS_SUPPORTED=0
 )(
     input wire clk,physical_attach,acknowledge,reject_next,stall,
     input wire device_fault,thermal_fault,bad_adc,
     input wire [4:0] source_caps,
     inout wire scl,sda,
     output reg [7:0] actual_volts,
+    output reg [15:0] actual_mv,
     output reg [15:0] request_count,
     output reg device_attached
 );
@@ -25,6 +27,12 @@ module husb238a_model #(
     reg [7:0] avs_contract_current=20;
     reg epr_capable=EPR_SUPPORTED,allow_entry=1,epr_mode=0,epr_caps_ready=0;
     reg [7:0] epr_avs_caps=8'ha2,epr_avs_pdp=140;
+    reg [7:0] pps_caps0=PPS_SUPPORTED ? 8'h9e : 0;
+    reg [7:0] pps_caps1=PPS_SUPPORTED ? 8'h9e : 0;
+    reg [7:0] pps_caps2=PPS_SUPPORTED ? 8'h9e : 0;
+    reg [7:0] pps_ranges=8'h79;
+    integer pps_min_mv=3300,pps_max0_mv=11000,pps_max1_mv=21000,pps_max2_mv=16000;
+    integer target_mv=0;
     integer entry_count=0,exit_count=0,cap_count=0;
     integer command_kind=0;
     reg [7:0] target_voltage=0;
@@ -32,6 +40,7 @@ module husb238a_model #(
     reg [3:0] contract_code=0,target_code=0;
     reg [7:0] adc=0;
     reg completion_rejected=0;
+    reg fixed_completion=1;
     integer attach_age=0,ams_age=0,voltage_age=0,i;
     wire enabled=registers[2][3];
     assign sda=slave_low ? 1'b0 : 1'bz;
@@ -51,12 +60,13 @@ module husb238a_model #(
             $display("model write %h=%h at %0t",address,value,$time);
 `endif
             case(address)
-                8'h02,8'h0d,8'h0e,8'h0f,8'h19,8'h1e,8'h20,8'h21,8'h22: registers[address]=value;
+                8'h09: registers[address]=registers[address] & ~value;
+                8'h02,8'h0d,8'h0e,8'h0f,8'h19,8'h1a,8'h1b,8'h1e,8'h20,8'h21,8'h22: registers[address]=value;
                 8'h18: begin
                     if(!enabled || !device_attached || ams_age!=0 || stall)
                         $fatal(1,"model: invalid or busy HUSB238A command");
                     if(registers[8'h0d]!=0 || registers[8'h0e]!=8'h24 ||
-                       registers[8'h0f]!=8'h0b || registers[8'h21]!=20 || registers[8'h22]!=28)
+                       registers[8'h0f]!=8'h47 || registers[8'h21]!=21)
                         $fatal(1,"model: missing HUSB238A candidate initialization");
                     ams_age=CLK_HZ/125; // 8 ms until contract register changes.
                     completion_rejected=reject_next;
@@ -73,19 +83,29 @@ module husb238a_model #(
                                    registers[8'h20][6:0]!=20 || registers[8'h19][2:0]!=0 ||
                                    requested_mv>epr_avs_pdp*1000)
                                     $fatal(1,"model: invalid EPR AVS request");
-                                target_code=13; target_voltage=requested_mv/1000;
+                                target_code=13; target_voltage=requested_mv/1000; target_mv=requested_mv;
+                            end else if(selected>=6 && selected<=8) begin
+                                requested_mv=3000+20*{registers[8'h19][1:0],registers[8'h1a]};
+                                if(epr_mode || !registers[8'h0f][6] || registers[8'h19][2] || registers[8'h1b]!=20)
+                                    $fatal(1,"model: malformed PPS selection");
+                                target_code=selected; target_mv=requested_mv; target_voltage=requested_mv/1000;
+                                if(requested_mv<pps_min_mv ||
+                                  (selected==6 && (!pps_caps0[7] || pps_caps0[6:0]<10 || requested_mv>pps_max0_mv)) ||
+                                  (selected==7 && (!pps_caps1[7] || pps_caps1[6:0]<10 || requested_mv>pps_max1_mv)) ||
+                                  (selected==8 && (!pps_caps2[7] || pps_caps2[6:0]<10 || requested_mv>pps_max2_mv)))
+                                    completion_rejected=1;
                             end else begin
                                 // A fixed SPR PDO may be requested while EPR
                                 // mode remains active (using EPR_Request).
                                 if(selected<1 || selected>5 || !source_caps[selected-1] ||
                                    registers[8'h19][2:0]!=0 || (selected==2 && nine_current<10))
                                     $fatal(1,"model: unsupported HUSB238A fixed selection");
-                                target_code={1'b0,selected[2:0]}; target_voltage=volts(target_code);
+                                target_code={1'b0,selected[2:0]}; target_voltage=volts(target_code); target_mv=target_voltage*1000;
                             end
                             request_count=request_count+1;
                         end
                         8'h19: begin
-                            if(epr_mode || !epr_capable || contract_code==0)
+                            if(epr_mode || !epr_capable || contract_code<1 || contract_code>5)
                                 $fatal(1,"model: EPR entry without a suitable SPR contract");
                             command_kind=1; entry_count=entry_count+1;
                             if(!allow_entry) completion_rejected=1;
@@ -110,13 +130,18 @@ module husb238a_model #(
     function [7:0] read_register;
         input [7:0] address;
         begin case(address)
+            8'h09: read_register=registers[9];
+            8'h72: read_register=device_attached ? pps_caps0 : 0;
+            8'h73: read_register=device_attached ? pps_caps1 : 0;
+            8'h74: read_register=device_attached ? pps_caps2 : 0;
+            8'h75: read_register=pps_ranges;
             8'h63: read_register={(ams_age!=0 || stall),epr_mode,2'b00,thermal_fault,2'b00,device_attached};
             8'h64: read_register={3'b000,device_attached,1'b0,1'b1,device_fault,1'b0};
             8'h65: read_register=8'h10;
             8'h66: read_register=0;
             8'h69: read_register={7'b0,(epr_capable && device_attached)};
             8'h67: read_register={contract_code,4'b0000};
-            8'h68: read_register=contract_code==13 ? avs_contract_current : contract_current;
+            8'h68: read_register=(contract_code==13 || (contract_code>=6 && contract_code<=8)) ? avs_contract_current : contract_current;
             8'h6a: read_register={source_caps[0] && device_attached,five_current};
             8'h6b: read_register={source_caps[1] && device_attached,nine_current};
             8'h6c: read_register={source_caps[2] && device_attached,7'd30};
@@ -136,7 +161,7 @@ module husb238a_model #(
     always @(posedge clk) begin
         if(!physical_attach || !enabled) begin
             device_attached=0; attach_age=CLK_HZ*ATTACH_MS/1000;
-            contract_code=0; adc=0; actual_volts=0; ams_age=0; voltage_age=0;
+            contract_code=0; adc=0; actual_volts=0; actual_mv=0; ams_age=0; voltage_age=0;
             epr_mode=0; epr_caps_ready=0;
         end else if(!device_attached) begin
             if(attach_age!=0) attach_age=attach_age-1;
@@ -145,15 +170,17 @@ module husb238a_model #(
                 // Deliberately boot at an autonomous high contract. The host
                 // must explicitly select/verify 5 V before enabling its load.
                 contract_code=source_caps[4] ? 5 : 1;
-                actual_volts=volts(contract_code); adc=actual_volts*8;
+                actual_volts=volts(contract_code); actual_mv=actual_volts*1000; adc=actual_volts*8;
             end
         end else begin
             if(ams_age!=0 && !stall) begin
                 ams_age=ams_age-1;
+                if(ams_age==0 && completion_rejected) registers[9]=registers[9] | 8'h04;
                 if(ams_age==0 && !completion_rejected) begin
                     case(command_kind)
                         0: begin
                             contract_code=target_code;
+                            if(fixed_completion || (target_code>=6 && target_code<=8)) registers[9]=registers[9] | 8'h01;
                             voltage_age=CLK_HZ/250; // ADC/power path settles 4 ms later.
                         end
                         1: epr_mode=1;
@@ -164,7 +191,7 @@ module husb238a_model #(
             end
             if(voltage_age!=0) begin
                 voltage_age=voltage_age-1;
-                if(voltage_age==0) begin actual_volts=target_voltage; adc=actual_volts*8; end
+                if(voltage_age==0) begin actual_volts=target_voltage; actual_mv=target_mv; adc=target_mv/125; end
             end
         end
     end
