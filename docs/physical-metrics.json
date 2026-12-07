@@ -1,0 +1,109 @@
+{
+  "source_commit": "68fbf4c6fe09938abefd21f0aacf8b9487086a4c",
+  "workflow_run": "https://github.com/keaseacan/tt-caleb/actions/runs/47769883608",
+  "librelane": "3.0.14",
+  "pdk": "gf180mcuD",
+  "pdk_revision": "54435919abffb937387ec956209f9cf5fd2dfbee",
+  "tiles": "1x2",
+  "clock_period_ns": 100,
+  "clock_frequency_mhz": 10,
+  "die_dimensions_um": [
+    346.64,
+    325.36
+  ],
+  "core_area_um2": 107931,
+  "standard_cell_area_um2": 72514,
+  "non_fill_standard_cells": 3450,
+  "flip_flops": 369,
+  "worst_setup_slack_ns": 24.63536999682143,
+  "worst_hold_slack_ns": 0.3695888144583016,
+  "route_drc_errors": 0,
+  "magic_drc_errors": 0,
+  "lvs_errors": 0,
+  "antenna_violating_nets": 0,
+  "timing": [
+    {
+      "corner": "max_ff_n40C_3v60",
+      "setup_slack_ns": 49.875177399766564,
+      "hold_slack_ns": 0.37548376581887444,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 0
+    },
+    {
+      "corner": "max_ss_125C_3v00",
+      "setup_slack_ns": 24.63536999682143,
+      "hold_slack_ns": 2.0176294539512227,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 630
+    },
+    {
+      "corner": "max_tt_025C_3v30",
+      "setup_slack_ns": 42.33939896298505,
+      "hold_slack_ns": 0.8663372486829701,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 33
+    },
+    {
+      "corner": "min_ff_n40C_3v60",
+      "setup_slack_ns": 50.273806096656685,
+      "hold_slack_ns": 0.3695888144583016,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 0
+    },
+    {
+      "corner": "min_ss_125C_3v00",
+      "setup_slack_ns": 25.886586051890273,
+      "hold_slack_ns": 2.0020730084902087,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 453
+    },
+    {
+      "corner": "min_tt_025C_3v30",
+      "setup_slack_ns": 43.00114164236851,
+      "hold_slack_ns": 0.8575234098858036,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 22
+    },
+    {
+      "corner": "nom_ff_n40C_3v60",
+      "setup_slack_ns": 50.093719035185075,
+      "hold_slack_ns": 0.3727631642200866,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 0
+    },
+    {
+      "corner": "nom_ss_125C_3v00",
+      "setup_slack_ns": 25.31749814787039,
+      "hold_slack_ns": 2.0089395160471084,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 526
+    },
+    {
+      "corner": "nom_tt_025C_3v30",
+      "setup_slack_ns": 42.70169760876828,
+      "hold_slack_ns": 0.8615344237426086,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "slew_violations": 22
+    }
+  ],
+  "artifact_sha256": {
+    "1x2-GDS_logs.zip": "01c329eafa9caef725fe366e44455fd09ce5a53481c7380c72cde54b94045265",
+    "1x2-tt_submission.zip": "92a7e9c894495f1b39488218ad3dd801bdddaa8861d8a79ca9b22466206fa441",
+    "1x2-gds_render.zip": "fc1b4d1a7301691729b879ed847302108b826b0793daa80d1b8da29ac83db79d"
+  },
+  "limitations": [
+    "Slew violations remain in typical and slow corners.",
+    "Clock fanout warnings remain.",
+    "Gate-level functional simulation has not run.",
+    "No real FUSB302B/charger validation has run."
+  ]
+}

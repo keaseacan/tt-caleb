@@ -31,11 +31,13 @@ This is a first local implementation, **not a fabrication-ready or USB-IF
 certified design**. See [validation.md](docs/validation.md) for the checks that
 actually ran. It has not been tested with a real FUSB302B, charger or load.
 
-The **1x1 trial failed placement**: 54,527 square micrometres of movable cells
-exceeded its 51,967 square micrometre core. The next physical trial uses **1x2
-tiles**; timing and routing still need to complete. The existing GDS workflow
-uses the official `ttgf26c` action and GF180 PDK; the final GF26f submission
-requirements still need confirmation. Generic synthesis alone cannot establish fit.
+The **1x1 trial failed placement**. The **1x2 trial completed the physical flow
+and Tiny Tapeout precheck**, with worst setup slack +24.635 ns and hold slack
++0.370 ns at 10 MHz across nine corners. An independent local run matched these
+timing results. **Slew and clock-fanout warnings remain**; this is not complete
+physical signoff. See [physical-results.md](docs/physical-results.md) for the
+measured results, constraints and remaining work. The official workflow currently
+uses `ttgf26c`; confirm final GF26f submission requirements before tapeout.
 
 Default clock is 10 MHz and I2C is 100 kHz. Changing the supplied clock requires
 matching the RTL parameter, metadata and timing constraint. The optional display

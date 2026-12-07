@@ -53,13 +53,16 @@ counts, area or a tile-fit result**.
 A separate run with ABC did not reach the final synthesis/check report in the
 local WebAssembly tool environment, so no ABC-mapped result is claimed here.
 
-Physical GF180 synthesis/mapping, static timing, placement, routing, extraction,
-DRC/LVS, Tiny Tapeout precheck and gate-level simulation have not been run.
+The GF180 physical flow has since completed for **1x2 tiles**, both locally and
+on GitHub. Post-route setup/hold pass at 10 MHz across nine corners; routing DRC,
+Magic DRC and LVS report zero errors, and Tiny Tapeout precheck passed. Slew and
+clock-fanout warnings remain. Full results are in [physical-results.md](physical-results.md).
+Gate-level functional simulation has not been run.
 
 ## Remaining verification
 
 1. Check the GF26f submission configuration and available tile allocation.
-2. Run the GF180 physical flow and resolve timing/area/physical checks.
+2. Close/review the remaining slew and clock-fanout warnings; run gate-level tests.
 3. Review the PD 2.0 state machine against the full specification, including
    unsupported messages, abnormal ordering, collision/error handling and timing.
 4. Validate FUSB302B configuration and FIFO assumptions on real hardware.
