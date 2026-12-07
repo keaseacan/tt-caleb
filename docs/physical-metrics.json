@@ -1,26 +1,26 @@
 {
-  "source_commit": "c0c36fc47aa4a9919563ed821ddafd1902b43391",
+  "source_commit": "314b229879122332061af40aa84f28f73546b0c3",
   "source_sha256": {
-    "info.yaml": "2927206fdfa94ead71084d59cffbf49853f5913eeb5c2fa31e85089882a4cf85",
+    "info.yaml": "8a1e7742e50ea944f37da0127c23b5f44146c56e69ea6b2c401c343f08988125",
     "src/button_debounce.v": "34617e7d51474423d09ce9702fd0c35ce1f4037b491641bb21de28600f2d0d37",
-    "src/husb238a_control.v": "dc25a06274d3956afe33bc09e85c207eeee5a2d4b18ab3155fab2a81c6300536",
+    "src/husb238a_control.v": "f3e136b60f1c67a74a61dced0e80d5b44d556af3fbb3a4be09957d7ca84c3f49",
     "src/i2c_byte.v": "c334f27dd2bedb7fc07e38bb44e8c3e6da407519889dd34a55c171e906f664ba",
     "src/i2c_register.v": "d3f221ab8ed0354ade928b6398e56e0f8cb946ed6d9162a892235c0418724a8e",
-    "src/tt_um_caleb_pd_sink.v": "5a98bfed85d6982ceec9f3f411614d647d494fa2091250a38e081174b7da7b80",
-    "src/config.json": "9bfbff4ac3e53ad2d89e2387ba58850db0104d6fbe90d33f013fd12aa3dfef9c"
+    "src/tt_um_caleb_pd_sink.v": "e40e8cf40c73b7fa3bce6393b705552007f7224121e3a81641f56b89a1ac6465",
+    "src/config.json": "1c5353d5fb2b6d33f83e52b47e629e9460b3e09fe3057040ade1309f3624bc7b"
   },
   "source_hash_format": "UTF-8, LF line endings",
   "workflow_url": null,
-  "local_run": "husb-drive",
+  "local_run": "husb-avs-aoi",
   "librelane": "3.0.14",
   "pdk": "gf180mcuD",
   "pdk_revision": "54435919abffb937387ec956209f9cf5fd2dfbee",
   "tiles": "1x1",
   "clock_period_ns": 100.0,
   "core_area_um2": 51967,
-  "standard_cell_area_um2": 37408.4,
-  "standard_cells": 1597,
-  "flip_flops": 151,
+  "standard_cell_area_um2": 47025.6,
+  "standard_cells": 2016,
+  "flip_flops": 160,
   "route_drc_errors": 0,
   "magic_drc_errors": 0,
   "lvs_errors": 0,
@@ -28,75 +28,87 @@
   "timing": [
     {
       "corner": "nom_tt_025C_3v30",
-      "setup_slack_ns": 51.97142063809182,
-      "hold_slack_ns": 0.8157488249121619,
+      "setup_slack_ns": 51.285007914225055,
+      "hold_slack_ns": 0.6980420883340093,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "nom_ss_125C_3v00",
-      "setup_slack_ns": 44.799528910152866,
-      "hold_slack_ns": 1.922360991469157,
+      "setup_slack_ns": 43.50039385162913,
+      "hold_slack_ns": 1.6997181920816893,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "nom_ff_n40C_3v60",
-      "setup_slack_ns": 55.09868628416004,
-      "hold_slack_ns": 0.34916626134273265,
+      "setup_slack_ns": 54.669593066612606,
+      "hold_slack_ns": 0.28033731685066576,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_tt_025C_3v30",
-      "setup_slack_ns": 52.152019290347646,
-      "hold_slack_ns": 0.8092182708520151,
+      "setup_slack_ns": 51.658391026999624,
+      "hold_slack_ns": 0.706734690773458,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_ss_125C_3v00",
-      "setup_slack_ns": 45.1376868658059,
-      "hold_slack_ns": 1.909826129077419,
+      "setup_slack_ns": 44.20546187555088,
+      "hold_slack_ns": 1.715652557470974,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_ff_n40C_3v60",
-      "setup_slack_ns": 55.20864988105625,
-      "hold_slack_ns": 0.34499504229894334,
+      "setup_slack_ns": 54.89635568171637,
+      "hold_slack_ns": 0.2853160011231016,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_tt_025C_3v30",
-      "setup_slack_ns": 51.75560038142823,
-      "hold_slack_ns": 0.8234593240362514,
+      "setup_slack_ns": 50.83606213207902,
+      "hold_slack_ns": 0.6876510666634544,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_ss_125C_3v00",
-      "setup_slack_ns": 44.39516613322299,
-      "hold_slack_ns": 1.9371655938766315,
+      "setup_slack_ns": 42.6525387082044,
+      "hold_slack_ns": 1.6797026467384588,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_ff_n40C_3v60",
-      "setup_slack_ns": 54.96752009142909,
-      "hold_slack_ns": 0.3540958737560922,
+      "setup_slack_ns": 54.39653859096485,
+      "hold_slack_ns": 0.27459124640190585,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     }
-  ]
+  ],
+  "validation_proofs": {
+    "rtl": {
+      "log": "build/avs-rtl-compact-results.txt",
+      "sha256": "589ac49cf4f5807674cc0211b5cfd6e581b379defcf2448982cf5946ed521f75"
+    },
+    "routed_gate": {
+      "log": "build/avs-gate-aoi-results.txt",
+      "sha256": "ef2118d3739128e81be762f5784870c76d5208136440973308e3267ad4a028c6",
+      "bench": "husb_avs_production",
+      "timing_annotated": false
+    }
+  }
 }
