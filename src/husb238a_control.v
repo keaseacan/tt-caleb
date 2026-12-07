@@ -38,10 +38,9 @@ module husb238a_control #(
     wire entered_once=epr_phase==1 || epr_phase==2;
     wire caps_requested=epr_phase==2;
     wire exit_requested=epr_phase==3;
-    reg [7:0] avs_goal; // Integer volts for AVS; 100 mV units for PPS.
+    reg [7:0] avs_goal; // Shared 100 mV units for both programmable modes.
     reg [1:0] avs_range;
     reg avs_power;
-    reg [7:0] measured_voltage;
     wire bus_busy,bus_done,bus_error,read_valid;
     wire [5:0] index,read_index;
     wire [7:0] read_data;
@@ -61,7 +60,6 @@ module husb238a_control #(
     wire transitional=!pps_active && !avs_active && (epr_mode || goal_avs || goal_pps);
     wire [7:0] pps_offset=avs_goal-8'd30;
     wire [9:0] pps_voltage_code={pps_offset,2'b00}+{2'b00,pps_offset};
-    wire [7:0] avs_voltage_code={avs_goal[4:0],3'b000}+{2'b00,avs_goal[4:0],1'b0};
     // Only the standard 15..28/36/48 V EPR AVS ranges are accepted. Reject
     // rounded/unknown range encodings rather than infer an unsafe endpoint.
     wire avs_usable=source_epr && avs_range!=0 && avs_power;
@@ -133,7 +131,7 @@ module husb238a_control #(
             ENTER_EPR: begin address=8'h18; write_data=8'h19; end
             GET_EPR: begin address=8'h18; write_data=8'h18; end
             EXIT_EPR: begin address=8'h18; write_data=8'h1a; end
-            AVS_LOW: begin address=pps_active ? 8'h1a : 8'h1e; write_data=pps_active ? pps_voltage_code[7:0] : avs_voltage_code[7:0]; end
+            AVS_LOW: begin address=pps_active ? 8'h1a : 8'h1e; write_data=pps_active ? pps_voltage_code[7:0] : avs_goal; end
             AVS_HIGH: begin address=8'h20; write_data=8'd20; // <=24 V fits entirely in the low voltage byte.
              end
             default: begin end
@@ -165,32 +163,30 @@ module husb238a_control #(
         endcase
     end
     wire fixed_request_usable=!requested_pps && requested_is_fixed && capabilities[requested_fixed];
-    wire avs_request_usable=!requested_pps && requested_volts>=15 && requested_volts<=24 && source_epr;
+    wire avs_request_usable=!requested_pps && requested_volts>=150 && requested_volts<=240 && source_epr;
     wire pps_request_usable=requested_pps && requested_volts>=33 && requested_volts<=210 && pps_good!=0;
     wire request_is_same=fixed_request_usable ? (!goal_avs && !goal_pps && goal==requested_fixed) :
         (avs_goal==requested_volts && (requested_pps ? goal_pps : goal_avs));
     assign request_accepted=set_voltage && attached && contract_valid && !error &&
         (fixed_request_usable || avs_request_usable || pps_request_usable);
+    // Snapshot only the window result on a fresh VBUS read. Clear it for
+    // every changed goal/GO so a cached result cannot qualify the new rail.
     reg voltage_good;
-    wire [7:0] biased_adc=measured_voltage+8'd3;
-    wire [10:0] pps_adc_bias={1'b0,measured_voltage,2'b00}+{3'b000,measured_voltage}+11'd15;
+    reg adc_in_range;
+    wire [10:0] pps_adc_bias={1'b0,read_data,2'b00}+{3'b000,read_data}+11'd15;
     wire [10:0] pps_adc_target={1'b0,avs_goal,2'b00};
     wire [10:0] pps_adc_difference=pps_adc_bias-pps_adc_target;
-    always @* if(goal_pps && !epr_mode) begin
-        // ADC is 125 mV/count: this checks a coarse +/-375 mV envelope.
-        // The fresh PD-completion event distinguishes neighboring requests.
-        voltage_good=pps_adc_difference<=11'd30;
-    end else if(goal_avs && epr_mode) begin
-        // +/-375 mV: adjacent 1 V targets have non-overlapping ADC windows.
-        voltage_good=avs_goal>=15 && avs_goal<=24 &&
-            biased_adc[7:3]==avs_goal && biased_adc[2:0]!=7;
+    always @* if((goal_pps && !epr_mode) || (goal_avs && epr_mode)) begin
+        // ADC is 125 mV/count: a shared coarse +/-375 mV envelope.
+        // Neighboring 100 mV targets overlap; require fresh PD completion.
+        adc_in_range=pps_adc_difference<=11'd30;
     end else case(goal) // Fixed-PDO ADC windows are approximately +/-5%.
-        0: voltage_good=measured_voltage>=38 && measured_voltage<=42;
-        1: voltage_good=measured_voltage>=69 && measured_voltage<=75;
-        2: voltage_good=measured_voltage>=92 && measured_voltage<=100;
-        3: voltage_good=measured_voltage>=114 && measured_voltage<=126;
-        4: voltage_good=measured_voltage>=152 && measured_voltage<=168;
-        default: voltage_good=0;
+        0: adc_in_range=read_data>=38 && read_data<=42;
+        1: adc_in_range=read_data>=69 && read_data<=75;
+        2: adc_in_range=read_data>=92 && read_data<=100;
+        3: adc_in_range=read_data>=114 && read_data<=126;
+        4: adc_in_range=read_data>=152 && read_data<=168;
+        default: adc_in_range=0;
     endcase
     wire confirmed=attached && pd_comm && !ams_busy && !thermal_fault &&
         !device_fault && (!(goal_pps || goal_avs) || go_complete) && current_good && voltage_good && contract_match &&
@@ -203,9 +199,9 @@ module husb238a_control #(
             pending<=1; waiting<=0; stable_sample<=0;
             attached<=0; contract_valid<=0; error<=0; capabilities<=0;
             ams_busy<=0; thermal_fault<=0; pd_comm<=0; device_fault<=0;
-            contract_match<=0; contract_avs<=0; current_good<=0; measured_voltage<=0;
+            contract_match<=0; contract_avs<=0; current_good<=0; voltage_good<=0;
             source_epr<=0; epr_mode<=0; epr_phase<=0;
-            goal_avs<=0; goal_pps<=0; go_complete<=0; pps_good<=0; avs_goal<=15; avs_range<=0; avs_power<=0;
+            goal_avs<=0; goal_pps<=0; go_complete<=0; pps_good<=0; avs_goal<=150; avs_range<=0; avs_power<=0;
         end else begin
             if(tick_ms) begin
                 if(state==BOOT || (attached && !contract_valid && !error)) begin
@@ -260,7 +256,7 @@ module husb238a_control #(
                     end
                     default: begin end
                 endcase
-                if(state==VBUS) measured_voltage<=read_data;
+                if(state==VBUS) voltage_good<=adc_in_range;
             end
             if(transaction && !launched && !bus_busy && !bus_go) begin bus_go<=1; launched<=1; end
             if(launched && bus_done) begin
@@ -278,6 +274,7 @@ module husb238a_control #(
                     COMMAND: begin
                         // First establish an SPR PDO while still in EPR; only
                         // then may GO Exit be sent. Keep the load disconnected.
+                        voltage_good<=0;
                         waiting<=!transitional;
                         pending<=transitional;
                         stable_sample<=0; state<=IDLE; poll_age<=0;
@@ -297,7 +294,7 @@ module husb238a_control #(
                     state<=IDLE;
                     if(!attached) begin
                         contract_valid<=0; pending<=1; waiting<=0; stable_sample<=0;
-                        goal<=0; timer<=0; error<=0;
+                        goal<=0; timer<=0; error<=0; voltage_good<=0;
                         goal_avs<=0; goal_pps<=0; epr_phase<=0; go_complete<=0;
                     end else if(thermal_fault || ((waiting || contract_valid) && device_fault)) begin
                         contract_valid<=0; error<=1;
@@ -318,7 +315,7 @@ module husb238a_control #(
                                 if(!source_epr) begin error<=1; end
                                 else if(!epr_mode) begin
                                     // EPR entry starts from a fixed SPR contract, not PPS.
-                                    if(!capabilities[goal]) begin goal<=lowest; state<=SELECT; end
+                                    if(!capabilities[goal]) begin goal<=lowest; voltage_good<=0; state<=SELECT; end
                                     else if(contract_avs || !contract_match || !current_good || !voltage_good) state<=SELECT;
                                     else if(!entered_once) state<=ENTER_EPR;
                                 end else if(!caps_requested) state<=GET_EPR;
@@ -326,13 +323,13 @@ module husb238a_control #(
                             end else if(epr_mode) begin
                                 stable_sample<=0;
                                 if(!capabilities[goal]) begin
-                                    goal<=lowest; state<=SELECT;
+                                    goal<=lowest; voltage_good<=0; state<=SELECT;
                                 end else if(!contract_match || !current_good || !voltage_good) begin
                                     state<=SELECT;
                                 end else if(!exit_requested) state<=EXIT_EPR;
                             end else begin
                                 stable_sample<=0;
-                                if(!capabilities[goal]) goal<=lowest;
+                                if(!capabilities[goal]) begin goal<=lowest; voltage_good<=0; end
                                 state<=SELECT; epr_phase<=0;
                             end
                         end else if(waiting && confirmed) begin
@@ -353,8 +350,8 @@ module husb238a_control #(
                 default: begin end
             endcase
             if(request_accepted && !request_is_same) begin
-                // Prefer an advertised fixed PDO at that exact voltage. This
-                // keeps 20 V available on an EPR charger with an SPR-only cable.
+                // Integer codes 5/9/12/15/20 explicitly select fixed SPR PDOs.
+                // AVS codes 150..240 are separate, even at 15.0/20.0 V.
                 if(fixed_request_usable) begin goal_avs<=0; goal_pps<=0; goal<=requested_fixed; end
                 else begin
                     goal_avs<=!requested_pps; goal_pps<=requested_pps;
@@ -363,7 +360,7 @@ module husb238a_control #(
                 end
                 // Cached match belongs to the old goal. Invalidate it before
                 // evaluating an EPR-to-fixed transition at a nearby voltage.
-                contract_match<=0; go_complete<=0;
+                contract_match<=0; go_complete<=0; voltage_good<=0;
                 pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
             end
         end

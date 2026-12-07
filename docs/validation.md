@@ -3,7 +3,7 @@
 ## Scope
 
 The active candidate is HUSB238A fixed-PDO + eight-switch PPS (3.3..21 V,
-100 mV user increments) plus EPR AVS (15..24 V, 1 V user increments), requested
+100 mV user increments) plus EPR AVS (15..24 V, 100 mV user increments), requested
 1 A. The 28 V AVS and PPS-only builds remain separate PR #3/#4 alternatives. The register model does not simulate CC analog behavior, PD
 packets, cable/source policy, ADC accuracy or real PPS maintenance timing.
 No real-device or power-board test has been performed.
@@ -26,11 +26,12 @@ No real-device or power-board test has been performed.
   20.9/21 V; APDO/encoding, capture/OFF/rejection, PPS/fixed transitions,
   reset while the external controller remains in EPR, fault latch/reset/deselect.
 
-- tb_husb_avs24: automatic 24 V startup, 15..24 V sweep, upper cap, fixed20
-  preference, denied entry, PPS/AVS/fixed transitions, staging through 9 V when
-  5 V is below 1 A, ADC/current/PDP/range checks, EPR loss, faults and NACK/reset.
+- tb_husb_avs24: automatic 24 V startup, all 91 AVS targets, reserved-code sweep, upper/lower cap, explicit fixed20
+  versus AVS20.0, denied entry, PPS/AVS/fixed transitions, staging through 9 V when
+  5 V is below 1 A, ADC/current/PDP/range checks, rejected neighbors with stale completion and
+  suppressed failure IRQ, EPR loss, faults and NACK/reset.
 - tb_husb_combined_production: exact 10 MHz/public pins/150 ms attach, boot24,
-  cap, PPS20.9, AVS16/21/22/24, fixed20, status/OFF, faults, reset/EPR exit/deselect.
+  cap, PPS20.9, AVS15.0/15.1/16.1/19.9/20.0/20.1/23.9/24.0, fixed20, status/OFF, faults, reset/EPR exit/deselect.
 
 The PPS and combined production benches are also used against the final routed netlist with
 GF180 functional cells. No SDF timing-simulation pass is claimed; extracted
@@ -56,3 +57,14 @@ hashes and test-log evidence are in physical-results.md/physical-metrics.json.
 Passing layout/precheck establishes reported macro checks, not USB compliance
 or a functional production power board. Historical FUSB and AVS results do
 not validate this PPS implementation.
+
+## Pinout verification
+
+The active I2C pair is uio[2]=SCL, uio[3]=SDA, following the recommended
+Tiny Tapeout two-wire mapping. APPLY=uio[0], FAULT_N=uio[1], LOAD_EN=uio[4],
+HUSB_FAULT=uio[5], MODE=uio[6], ACK=uio[7]. All six benches use these public
+pins. Production benches assert input pins never drive and I2C data is always
+zero/released, including reset/deselection. The standard top-level ports and
+all 24 metadata labels are checked against the GF180 template and synthesis
+port JSON; the official GDS action also validates the top-level interface.
+See avs-100mv-candidate.md for the primary guideline links and optional-pin caveat.

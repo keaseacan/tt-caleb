@@ -40,6 +40,7 @@ module husb238a_model #(
     reg [3:0] contract_code=0,target_code=0;
     reg [7:0] adc=0;
     reg completion_rejected=0;
+    reg report_go_failure=1; // Suppress failure IRQ to test missing-completion timeout.
     reg fixed_completion=1;
     integer attach_age=0,ams_age=0,voltage_age=0,i;
     wire enabled=registers[2][3];
@@ -79,7 +80,7 @@ module husb238a_model #(
                                 source_max_v=20+epr_avs_caps[6:2];
                                 if(!epr_mode || !epr_caps_ready || !epr_avs_caps[7] ||
                                    requested_mv<15000 || requested_mv>24000 ||
-                                   requested_mv>source_max_v*1000 || requested_mv%1000!=0 ||
+                                   requested_mv>source_max_v*1000 || requested_mv%100!=0 ||
                                    registers[8'h20][6:0]!=20 || registers[8'h19][2:0]!=0 ||
                                    requested_mv>epr_avs_pdp*1000)
                                     $fatal(1,"model: invalid EPR AVS request");
@@ -175,7 +176,7 @@ module husb238a_model #(
         end else begin
             if(ams_age!=0 && !stall) begin
                 ams_age=ams_age-1;
-                if(ams_age==0 && completion_rejected) registers[9]=registers[9] | 8'h04;
+                if(ams_age==0 && completion_rejected && report_go_failure) registers[9]=registers[9] | 8'h04;
                 if(ams_age==0 && !completion_rejected) begin
                     case(command_kind)
                         0: begin

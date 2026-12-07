@@ -1,3 +1,7 @@
+> Historical 1 V AVS candidate, merged in [PR #5](https://github.com/keaseacan/tt-caleb/pull/5).
+> The active fine-step candidate is documented in [avs-100mv-candidate.md](avs-100mv-candidate.md).
+> Its AVS switch encoding is different.
+
 # Combined PPS and AVS24 candidate
 
 This combined candidate builds on the verified eight-switch PPS version in

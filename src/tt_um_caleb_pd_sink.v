@@ -27,7 +27,7 @@ module tt_um_caleb_pd_sink #(
     // debouncer synchronizes APPLY; changing DIP bits alone does not request PD.
     wire apply_press,apply_level;
     button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) apply_button (
-        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(uio_in[2]),
+        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(uio_in[0]),
         .press(apply_press),.stable(apply_level));
     wire [7:0] requested_volts=ui_in;
     wire requested_pps=uio_in[6];
@@ -45,7 +45,7 @@ module tt_um_caleb_pd_sink #(
         .POLL_MS(POLL_MS),.TIMEOUT_MS(TIMEOUT_MS)) host (
         .clk(clk),.rst(rst),.tick_ms(tick_ms),
         .set_voltage(set_voltage),.requested_volts(requested_volts),.requested_pps(requested_pps),
-        .scl_in(uio_in[0]),.sda_in(uio_in[1]),.scl_low(scl_low),.sda_low(sda_low),
+        .scl_in(uio_in[2]),.sda_in(uio_in[3]),.scl_low(scl_low),.sda_low(sda_low),
         .attached(attached),.error(host_fault),.contract_valid(contract_valid),
         .selected_pps(selected_pps),.selected_avs(selected_avs),
         .request_accepted(request_accepted),
@@ -55,14 +55,14 @@ module tt_um_caleb_pd_sink #(
     reg [1:0] fault_sync,pd_fault_sync;
     reg fault_latched;
     always @(posedge clk) begin
-        fault_sync<={fault_sync[0],uio_in[3]};
+        fault_sync<={fault_sync[0],uio_in[1]};
         pd_fault_sync<={pd_fault_sync[0],uio_in[5]};
         if(rst) begin fault_sync<=0; pd_fault_sync<=0; fault_latched<=0; end
         else if(!attached) fault_latched<=0;
         else if(!fault_sync[1] || (contract_valid && pd_fault_sync[1])) fault_latched<=1;
     end
     wire error=host_fault || fault_latched;
-    assign host_ready=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !uio_in[5];
+    assign host_ready=ena && rst_n && contract_valid && attached && !error && uio_in[1] && !uio_in[5];
     // Arm only after request_enabled and the qualified rail have overlapped
     // for a clock. Initial capture cannot enable the old startup rail through
     // skew between the request-enable and contract-valid register outputs.
@@ -91,6 +91,6 @@ module tt_um_caleb_pd_sink #(
         (selected_avs && load_enable),(selected_pps && load_enable),
         (!contract_valid && !error),error,rejected,host_ready} : 8'b0;
     assign uio_out={ack,2'b00,load_enable,4'b0000};
-    assign uio_oe=(ena && rst_n) ? {1'b1,2'b00,1'b1,2'b00,sda_low,scl_low} : 8'b0;
+    assign uio_oe=(ena && rst_n) ? {1'b1,2'b00,1'b1,sda_low,scl_low,2'b00} : 8'b0;
     wire unused=&{uio_in[7],uio_in[4],busy,capabilities,1'b0};
 endmodule

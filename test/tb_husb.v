@@ -12,9 +12,9 @@ module tb_husb;
     reg power_fault_n=1,physical_attach=1,acknowledge=1,reject_next=0;
     reg stall=0,device_fault=0,thermal_fault=0,bad_adc=0,stretch=0,sda_stuck=0;
     reg [4:0] source_caps=5'b11011;
-    assign scl=(uio_oe[0] && !uio_out[0]) || stretch ? 1'b0 : 1'bz;
-    assign sda=(uio_oe[1] && !uio_out[1]) || sda_stuck ? 1'b0 : 1'bz;
-    wire [7:0] uio_in={1'b0,pps_mode,ui[2],1'b0,power_fault_n,ui[0],sda,scl};
+    assign scl=(uio_oe[2] && !uio_out[2]) || stretch ? 1'b0 : 1'bz;
+    assign sda=(uio_oe[3] && !uio_out[3]) || sda_stuck ? 1'b0 : 1'bz;
+    wire [7:0] uio_in={1'b0,pps_mode,ui[2],1'b0,sda,scl,power_fault_n,ui[0]};
     wire load_on=uio_out[4] && uio_oe[4];
     wire [7:0] actual_volts;
     wire [15:0] requests;
@@ -38,9 +38,9 @@ module tb_husb;
                 @(negedge clk); watchdog=watchdog+1;
             end
             if(load_on!==1'b1 || actual_volts!=voltage)
-                $fatal(1,"no %0d V: state=%0d error=%b match=%b goal=%0d ADC=%0d requests=%0d",
+                $fatal(1,"no %0d V: state=%0d error=%b match=%b goal=%0d ADC_good=%b requests=%0d",
                     voltage,dut.host.state,dut.host.error,dut.host.contract_match,
-                    dut.host.goal,dut.host.measured_voltage,requests);
+                    dut.host.goal,dut.host.voltage_good,requests);
         end
     endtask
     task apply_target;
