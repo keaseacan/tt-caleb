@@ -3,12 +3,12 @@ module button_debounce #(
     parameter integer DEBOUNCE_MS=20
 )(
     input wire clk, rst, tick_ms, button,
-    output reg press
+    output reg press,
+    output reg stable
 );
     localparam integer W=(DEBOUNCE_MS>1) ? $clog2(DEBOUNCE_MS+1) : 1;
     localparam integer LAST=DEBOUNCE_MS-1;
     reg [1:0] sync;
-    reg stable;
     reg [W-1:0] age;
     always @(posedge clk) begin
         sync<={sync[0],button}; press<=0;

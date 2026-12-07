@@ -1,53 +1,58 @@
 # Validation
 
-## Functional scope
+## Scope
 
-The current implementation targets **HUSB238A**, not FUSB302B. The manufacturer
-datasheet and HUSB238A Register Information Rev. 0.1 were used for the command,
-status and ADC fields. No real HUSB238A/charger testing has been performed.
+The active candidate is HUSB238A fixed-PDO + eight-switch PPS (3.3..21 V,
+100 mV user increments) plus EPR AVS (15..24 V, 1 V user increments), requested
+1 A. The 28 V AVS and PPS-only builds remain separate PR #3/#4 alternatives. The register model does not simulate CC analog behavior, PD
+packets, cable/source policy, ADC accuracy or real PPS maintenance timing.
+No real-device or power-board test has been performed.
 
-## RTL tests
+## RTL and routed gates
 
-`python scripts/run_tests.py` compiles and runs two independent pin-level benches.
+`scripts/run_tests.py` runs six pin-level benches:
 
-`tb_husb` checks the 0x42 I2C address and initialization writes, repeated START
-reads, available voltage selection, missing/low-current offers, newly available
-12 V, button bounce and simultaneous presses, range saturation, measured-VBUS
-qualification, autonomous startup at a higher voltage, AMS revalidation, request
-rejection, ordinary detach/reattach, external and HUSB238A faults, status faults,
-reset/deselection, ACK/NACK, valid clock stretching and a stuck bus.
-It also checks thermal shutdown, an insufficient-current contract, fallback
-from an insufficient-current 5 V offer and timeout with no usable offers.
+- tb_husb: fixed offers, unavailable/low-current offers, GPIO/OFF/busy,
+  debounce/held APPLY, invalid boot, ADC/current, AMS, faults, detach, NACK,
+  stretch, interrupted-read reset recovery and stuck SCL/SDA.
+- tb_husb_production: exact 10 MHz defaults, 150 ms attach, fixed 5/9/15/20 V,
+  status/handshake, unavailable 12 V, fault latch and deselection.
+- tb_husb_pps: all 178 targets 3.3..21 V; all reserved PPS codes; three APDOs;
+  8.1/8.2 V register boundary; 21 V encoding; identical targets, OFF, bounce,
+  held APPLY and busy rejection; rejected adjacent targets with overlapping
+  ADC envelopes and stale completion; rounded-range rejection; minimum/current
+  failures, capability withdrawal, PPS/fixed mode changes, faults and NACK.
+- tb_husb_pps_production: exact defaults/public DUT pins; 3.3/8.1/8.2/11/11.1/
+  20.9/21 V; APDO/encoding, capture/OFF/rejection, PPS/fixed transitions,
+  reset while the external controller remains in EPR, fault latch/reset/deselect.
 
-`tb_husb_production` uses the exact production RTL defaults: 10 MHz clock,
-20 ms debounce, approximately 10 ms polling and 1.2 s negotiation timeout. The
-independent model includes 150 ms attach delay, delayed contract completion and
-later VBUS settling. It checks 5/9/15/20 V, fault latching and deselection through
-public chip pins. The display itself has not been optically/hardware tested.
+- tb_husb_avs24: automatic 24 V startup, 15..24 V sweep, upper cap, fixed20
+  preference, denied entry, PPS/AVS/fixed transitions, staging through 9 V when
+  5 V is below 1 A, ADC/current/PDP/range checks, EPR loss, faults and NACK/reset.
+- tb_husb_combined_production: exact 10 MHz/public pins/150 ms attach, boot24,
+  cap, PPS20.9, AVS16/21/22/24, fixed20, status/OFF, faults, reset/EPR exit/deselect.
 
-The model checks register behavior. It does not simulate CC analog thresholds,
-PD waveforms, real source policy, protection circuitry or ADC accuracy.
+The PPS and combined production benches are also used against the final routed netlist with
+GF180 functional cells. No SDF timing-simulation pass is claimed; extracted
+OpenSTA checks setup/hold at all nine corners. Physical metrics, source/test
+hashes and test-log evidence are in physical-results.md/physical-metrics.json.
 
-## Gate and physical checks
+## Remaining hardware work
 
-See [physical-results.md](physical-results.md) for the exact tested source,
-flow version, one-tile result, timing corners, electrical checks and gate-test
-outcome. Gate-level functional simulation and static timing are distinct checks.
-Icarus SDF timing-check support is incomplete; full setup/hold analysis is done
-by OpenSTA with extracted parasitics.
+1. Confirm exact purchased HUSB238A suffix/revision, PPS encoding and W1C
+   completion/failure behavior, including rejected neighboring requests.
+2. Review the schematic, independent OVP/current limiting and component ratings.
+3. Test DIP bit order/mode, startup OFF, APPLY/ACK/release, invalid/busy behavior,
+   reset and no intermediate load-enable pulse. Start without a load at fixed 5 V.
+4. Measure all PPS target steps with a calibrated meter; 125 mV ADC sampling
+   and the coarse window cannot establish 100 mV accuracy.
+5. Test multiple chargers, cable orientations, APDO ranges/current/PDP limits,
+   actual rejection versus rounded summaries, detach, PD resets and load steps.
+6. Observe sustained PPS periodic requests and timeout recovery with a PD
+   analyzer; the HUSB238A owns protocol maintenance, which the model cannot prove.
+7. Test EPR entry from a measured fixed SPR contract, exit back to SPR before
+   PPS/fixed load enable, reset from EPR, EPR cable checks and sustained keep-alive.
 
-The former FUSB302B results are historical and do not validate this HUSB238A
-implementation. They are retained under `archive/fusb302/`.
-
-## Remaining hardware validation
-
-1. Confirm the register behavior with the exact HUSB238A suffix/revision bought.
-2. Complete and review the external schematic and protection/power components.
-3. Test startup and PD resets from a stable supply, both cable orientations,
-   multiple chargers and unsupported voltage offers.
-4. Measure VBUS transitions, fault response and load steps with a PD analyzer,
-   oscilloscope and electronic load.
-5. Verify the optional display's electrical drive and multiplexing on the board.
-
-Passing generated-layout checks establishes the reported macro checks; it does
-not establish USB-IF compliance or guarantee that a real board will operate.
+Passing layout/precheck establishes reported macro checks, not USB compliance
+or a functional production power board. Historical FUSB and AVS results do
+not validate this PPS implementation.

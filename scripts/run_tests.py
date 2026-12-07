@@ -15,7 +15,7 @@ def main() -> None:
     build = root / "build"
     build.mkdir(exist_ok=True)
     sources = sorted((root / "src").glob("*.v"))
-    for bench in ("husb", "husb_production"):
+    for bench in ("husb", "husb_production", "husb_pps", "husb_pps_production", "husb_avs24", "husb_combined_production"):
         image = build / f"{bench}.vvp"
         tests = [root / "test" / f"tb_{bench}.v"]
         tests.append(root / "test" / "husb238a_model.v")

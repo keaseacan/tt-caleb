@@ -23,70 +23,74 @@ module tt_um_caleb_pd_sink #(
     always @(posedge clk)
         if(rst || tick_ms) prescale<=0;
         else prescale<=prescale+1'b1;
-    wire up_press,down_press;
-    button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) up_button (
-        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(ui_in[0]),.press(up_press));
-    button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) down_button (
-        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(ui_in[1]),.press(down_press));
+    // DIP bits ui[7:0] are held stable before APPLY and until ACK. A single
+    // debouncer synchronizes APPLY; changing DIP bits alone does not request PD.
+    wire apply_press,apply_level;
+    button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) apply_button (
+        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(uio_in[2]),
+        .press(apply_press),.stable(apply_level));
+    wire [7:0] requested_volts=ui_in;
+    wire requested_pps=uio_in[6];
+    wire host_ready,request_accepted;
+    reg boot_pending,request_enabled,rejected;
+    wire ack=apply_level && !apply_press;
+    wire request_event=apply_press || (boot_pending && host_ready);
+    wire set_voltage=request_event && host_ready && requested_volts!=0;
 
     wire scl_low,sda_low,attached,host_fault;
     wire [4:0] capabilities;
-    wire [2:0] selected;
+    wire selected_pps,selected_avs;
     wire contract_valid,busy;
     husb238a_control #(.CLK_HZ(CLK_HZ),.I2C_HZ(I2C_HZ),.STARTUP_MS(STARTUP_MS),
         .POLL_MS(POLL_MS),.TIMEOUT_MS(TIMEOUT_MS)) host (
         .clk(clk),.rst(rst),.tick_ms(tick_ms),
-        .up_press(up_press),.down_press(down_press),
+        .set_voltage(set_voltage),.requested_volts(requested_volts),.requested_pps(requested_pps),
         .scl_in(uio_in[0]),.sda_in(uio_in[1]),.scl_low(scl_low),.sda_low(sda_low),
         .attached(attached),.error(host_fault),.contract_valid(contract_valid),
-        .selected(selected),.busy(busy),.capabilities(capabilities));
+        .selected_pps(selected_pps),.selected_avs(selected_avs),
+        .request_accepted(request_accepted),
+        .busy(busy),.capabilities(capabilities));
 
     // FAULT_N must have an external pull-up. Reset/deselection always drops LOAD_EN.
     reg [1:0] fault_sync,pd_fault_sync;
     reg fault_latched;
     always @(posedge clk) begin
         fault_sync<={fault_sync[0],uio_in[3]};
-        pd_fault_sync<={pd_fault_sync[0],ui_in[2]};
+        pd_fault_sync<={pd_fault_sync[0],uio_in[5]};
         if(rst) begin fault_sync<=0; pd_fault_sync<=0; fault_latched<=0; end
         else if(!attached) fault_latched<=0;
         else if(!fault_sync[1] || (contract_valid && pd_fault_sync[1])) fault_latched<=1;
     end
     wire error=host_fault || fault_latched;
-    wire load_enable=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !ui_in[2];
+    assign host_ready=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !uio_in[5];
+    // Arm only after request_enabled and the qualified rail have overlapped
+    // for a clock. Initial capture cannot enable the old startup rail through
+    // skew between the request-enable and contract-valid register outputs.
+    reg load_qualified;
+    always @(posedge clk)
+        if(rst) load_qualified<=0;
+        else load_qualified<=request_enabled && host_ready;
+    wire load_enable=load_qualified && request_enabled && host_ready;
+    always @(posedge clk) begin
+        if(rst) begin boot_pending<=1; request_enabled<=0; rejected<=0; end
+        else begin
+            if(!attached) begin boot_pending<=1; request_enabled<=0; end
+            else begin
+                if(request_event && host_ready) boot_pending<=0;
+                // OFF, invalid and busy requests all leave the load off. A
+                // valid identical target can enable an already-qualified rail.
+                if(request_event) request_enabled<=request_accepted;
+            end
+            if(request_event) rejected<=requested_volts!=0 && !request_accepted;
+        end
+    end
 
-    // Optional common-cathode two-digit display. Active-high segments a..g.
-    // External digit transistors are required; no display is needed for negotiation.
-    reg digit;
-    always @(posedge clk) if(rst) digit<=0; else if(tick_ms) digit<=!digit;
-    reg [3:0] ones,tens;
-    always @* case(selected)
-        0: begin tens=0; ones=5; end
-        1: begin tens=0; ones=9; end
-        2: begin tens=1; ones=2; end
-        3: begin tens=1; ones=5; end
-        default: begin tens=2; ones=0; end
-    endcase
-    function [6:0] segments;
-        input [3:0] number;
-        begin case(number)
-            0: segments=7'b0111111;
-            1: segments=7'b0000110;
-            2: segments=7'b1011011;
-            3: segments=7'b1001111;
-            4: segments=7'b1100110;
-            5: segments=7'b1101101;
-            6: segments=7'b1111101;
-            7: segments=7'b0000111;
-            8: segments=7'b1111111;
-            9: segments=7'b1101111;
-            default: segments=0;
-        endcase end
-    endfunction
-    wire [6:0] display=error ? (digit ? 7'b1111001 : 7'b1010000) :
-        (!contract_valid ? 7'b1000000 : segments(digit ? tens : ones));
-    assign uo_out=(ena && rst_n) ? {1'b0,display} : 8'b0;
-    assign uio_out={(!digit && ena && rst_n),(digit && ena && rst_n),
-        load_enable,load_enable,4'b0000};
-    assign uio_oe=(ena && rst_n) ? {4'b1111,2'b00,sda_low,scl_low} : 8'b0;
-    wire unused=&{ui_in[7:3],uio_in[7:4],uio_in[2],busy,capabilities,1'b0};
+    // Status replaces the former integer-voltage byte. Fine PPS targets are
+    // visible on the DIP bank; verify actual voltage with external instruments.
+    assign uo_out=(ena && rst_n) ? {attached,load_enable,
+        (selected_avs && load_enable),(selected_pps && load_enable),
+        (!contract_valid && !error),error,rejected,host_ready} : 8'b0;
+    assign uio_out={ack,2'b00,load_enable,4'b0000};
+    assign uio_oe=(ena && rst_n) ? {1'b1,2'b00,1'b1,2'b00,sda_low,scl_low} : 8'b0;
+    wire unused=&{uio_in[7],uio_in[4],busy,capabilities,1'b0};
 endmodule
