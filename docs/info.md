@@ -13,7 +13,8 @@ an external eFuse sets the load's current limit.
 
 This candidate adds EPR AVS in 1 V steps over 15..28 V. With an EPR-capable
 source, UP above fixed 15/20 V enters EPR and selects AVS 16/21 V. In AVS,
-UP/DOWN step by 1 V; DOWN below 15 V exits EPR and selects a lower fixed offer.
+UP/DOWN step by 1 V; DOWN below 15 V establishes a lower fixed offer before
+EPR exit, then reconfirms SPR before enabling the load.
 The upper end saturates at 28 V. AVS explicitly requests 1 A and qualifies the
 advertised range/PDP, EPR status, contract current and measured voltage. Its
 ADC window is +/-375 mV; independent hardware protection remains required.

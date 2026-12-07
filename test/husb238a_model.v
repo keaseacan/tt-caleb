@@ -75,7 +75,9 @@ module husb238a_model #(
                                     $fatal(1,"model: invalid EPR AVS request");
                                 target_code=13; target_voltage=requested_mv/1000;
                             end else begin
-                                if(epr_mode || selected<1 || selected>5 || !source_caps[selected-1] ||
+                                // A fixed SPR PDO may be requested while EPR
+                                // mode remains active (using EPR_Request).
+                                if(selected<1 || selected>5 || !source_caps[selected-1] ||
                                    registers[8'h19][2:0]!=0 || (selected==2 && nine_current<10))
                                     $fatal(1,"model: unsupported HUSB238A fixed selection");
                                 target_code={1'b0,selected[2:0]}; target_voltage=volts(target_code);
@@ -94,6 +96,8 @@ module husb238a_model #(
                         end
                         8'h1a: begin
                             if(!epr_mode) $fatal(1,"model: exit without EPR mode");
+                            if(contract_code<1 || contract_code>5 || actual_volts>20 || voltage_age!=0)
+                                $fatal(1,"model: EPR exit before a settled SPR fixed-PDO contract");
                             command_kind=3; exit_count=exit_count+1;
                         end
                         default: $fatal(1,"model: unexpected GO command %h",value);
@@ -154,8 +158,7 @@ module husb238a_model #(
                         end
                         1: epr_mode=1;
                         2: epr_caps_ready=1;
-                        3: begin epr_mode=0; epr_caps_ready=0; contract_code=1; target_voltage=5;
-                            voltage_age=CLK_HZ/250; end
+                        3: begin epr_mode=0; epr_caps_ready=0; end
                     endcase
                 end
             end

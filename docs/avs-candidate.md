@@ -15,8 +15,9 @@ No MCU firmware performs voltage selection.
   fixed 20 V requests AVS 21 V. The HUSB238A must enter EPR and obtain EPR
   source capabilities before the AVS request is issued.
 - In AVS, UP/DOWN change the target by 1 V within 15..28 V. The upper end
-  saturates. DOWN from AVS 15 V exits EPR, then selects fixed 12/9/5 V according
-  to availability. UP can subsequently enter AVS again.
+  saturates. DOWN from AVS 15 V first establishes fixed 12/9/5 V according to
+  availability while still in EPR, then exits EPR and reconfirms the SPR
+  contract before enabling the load. UP can subsequently enter AVS again.
 - Presses during negotiation and simultaneous UP/DOWN presses are ignored.
 - This is 1 V user control, not fractional-step AVS control.
 
@@ -77,8 +78,12 @@ An I2C error requires reset. EPR loss or capability/PDP withdrawal after an AVS
 request latches an error and drops the load after poll detection. Raw HUSB/eFuse
 fault inputs still gate the load immediately.
 
-Reset while the external device remains in EPR commands EPR exit before a new
-fixed contract is confirmed. The eFuse fault latch, reset and deselection guards
+Reset while the external device remains in EPR first establishes and measures
+the chosen fixed SPR PDO at 20 V or below, then commands EPR exit, waits for the
+EPR flag to clear, and requests/confirms the fixed PDO again in SPR mode. A
+fixed-PDO GO while still in EPR must use EPR_Request in the HUSB238A. The model
+rejects exit with an AVS/EPR contract or unsettled/high VBUS; no automatic
+step-down by GO Exit is assumed. The eFuse fault latch, reset and deselection guards
 remain active. The 1 A request is not an electronic current limiter.
 
 The external power path, connectors, cable, regulator, MOSFETs, capacitors and
@@ -98,6 +103,12 @@ loss, source capability withdrawal, rejection, raw faults, detach, NACK, reset
 and deselection. The production bench uses the exact synthesized defaults and
 150 ms attach delay, sweeps 16..28 V, checks the parallel voltage/status byte,
 saturation, fault latching and reset while still in EPR.
+
+The exit ordering follows USB PD commanded-exit rules: establish an SPR PDO
+contract before EPR_Mode Exit. See the [TI USB-C engineering guide, EPR
+sequence](https://www.ti.com/lit/eb/slyy228/slyy228.pdf) and USB PD specification
+section 6.4.10.3.1. Real HUSB238A handling of fixed-PDO GO commands while in EPR
+still requires analyzer-backed validation.
 
 See physical-results.md for measured area, all nine timing corners and the
 routed-gate result. Register-model testing does not establish USB compliance

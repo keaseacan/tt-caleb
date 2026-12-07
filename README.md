@@ -20,7 +20,7 @@ interoperability with a real HUSB238A, charger, cable or power board. Read
 - With an EPR-capable source, UP above a confirmed fixed 15/20 V contract
   enters EPR and requests the next integer AVS voltage. AVS steps cover
   **15..28 V**, request **1 A**, and saturate at 28 V. DOWN below AVS 15 V
-  exits EPR before selecting a lower fixed offer.
+  first establishes a lower fixed contract, then exits EPR and reconfirms SPR.
 - Disables the external load during a requested voltage change.
 - Requires two consecutive checks of attachment, completed PD communication,
   idle AMS, matching contract, at least 1 A contract capacity, and measured

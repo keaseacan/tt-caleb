@@ -206,7 +206,13 @@ module husb238a_control #(
                         else poll_step<=poll_step+1'b1;
                     VBUS: state<=EVALUATE;
                     SELECT: state<=COMMAND;
-                    COMMAND: begin waiting<=1; pending<=0; stable_sample<=0; state<=IDLE; poll_age<=0; end
+                    COMMAND: begin
+                        // First establish an SPR PDO while still in EPR; only
+                        // then may GO Exit be sent. Keep the load disconnected.
+                        waiting<=goal_avs || !epr_mode;
+                        pending<=!goal_avs && epr_mode;
+                        stable_sample<=0; state<=IDLE; poll_age<=0;
+                    end
                     ENTER_EPR: begin epr_phase<=1; state<=IDLE; poll_age<=0; end
                     GET_EPR: begin epr_phase<=2; state<=IDLE; poll_age<=0; end
                     EXIT_EPR: begin epr_phase<=3; state<=IDLE; poll_age<=0; end
@@ -238,7 +244,11 @@ module husb238a_control #(
                                 end else if(!caps_requested) state<=GET_EPR;
                                 else if(avs_usable) state<=AVS_LOW;
                             end else if(epr_mode) begin
-                                if(!exit_requested) state<=EXIT_EPR;
+                                if(!capabilities[goal]) begin
+                                    goal<=lowest; state<=SELECT;
+                                end else if(!contract_match || !current_good || !voltage_good) begin
+                                    state<=SELECT;
+                                end else if(!exit_requested) state<=EXIT_EPR;
                             end else begin
                                 if(!capabilities[goal]) goal<=lowest;
                                 state<=SELECT; epr_phase<=0;
