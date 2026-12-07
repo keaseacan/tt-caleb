@@ -29,9 +29,9 @@ def main() -> None:
             fanout_violations=metric('design__max_fanout_violation__count'),
             capacitance_violations=metric('design__max_cap_violation__count')))
     paths=[root/'info.yaml',*sorted((root/'src').glob('*.v')),root/'src/config.json']
-    hashes={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    hashes={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes().replace(b'\r\n',b'\n')).hexdigest() for p in paths}
     commit=args.source_commit or subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-    data=dict(source_commit=commit,source_sha256=hashes,workflow_url=args.workflow_url,
+    data=dict(source_commit=commit,source_sha256=hashes,source_hash_format='UTF-8, LF line endings',workflow_url=args.workflow_url,
         local_run=args.run_dir.name,librelane='3.0.14',pdk='gf180mcuD',
         pdk_revision='54435919abffb937387ec956209f9cf5fd2dfbee',tiles='1x1',
         clock_period_ns=float(config['CLOCK_PERIOD']),
@@ -57,6 +57,8 @@ Measured with LibreLane 3.0.14, gf180mcuD PDK revision
 The local **1x1 tile** flow completed placement, clock-tree synthesis, routing,
 extraction, GDS generation, Magic DRC and LVS. Clock constraint: **100 ns / 10 MHz**.
 Worst setup slack: **+{setup:.6f} ns**. Worst hold slack: **+{hold:.6f} ns**.
+Constraints include 20 ns input/output delays, 0.25 ns clock uncertainty,
+5% early/late timing derating, propagated clocks and extracted parasitics.
 
 ## Nine-corner extracted timing
 
@@ -84,8 +86,8 @@ the DRC result above is Magic DRC. Full-chip IR-drop signoff is outside this mac
 
 ## Functional verification and limits
 
-RTL integration and exact-production-clock tests pass. The synthesized and
-routed netlists are also exercised with the production public-pin bench and
+RTL integration and exact-production-clock tests pass. The routed netlist is
+also exercised with the production public-pin bench and
 GF180 functional cell models. See validation.md and the retained local test logs.
 These gate tests use no SDF. A timing-annotated Icarus trial encountered unsupported
 TIMINGCHECK entries and unmatched library timing paths; no timed-simulation pass
