@@ -21,6 +21,13 @@ No MCU firmware performs voltage selection.
 - Presses during negotiation and simultaneous UP/DOWN presses are ignored.
 - This is 1 V user control, not fractional-step AVS control.
 
+EPR entry is prioritized above a confirmed fixed 15/20 V when the source
+advertises EPR capability. There is no automatic fixed-PDO fallback after entry
+fails. In particular, an EPR charger used with an SPR-only cable can stop at
+fixed 15 V and fail the next UP request instead of offering fixed 20 V. Reset
+returns to the startup voltage; it does not remove the cable limitation.
+This candidate is intended for validation with an EPR-capable charger and cable.
+
 ## Parallel readout
 
 | Pins | Meaning |
