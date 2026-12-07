@@ -1,8 +1,12 @@
-# USB-PD voltage selector
+# USB-PD voltage selector: EPR AVS candidate
 
 A hardware UP/DOWN controller for an external **HUSB238A**, targeting **one
 Tiny Tapeout GF180 tile**. No MCU firmware executes the button/voltage control.
 The HUSB238A runs the USB-C and USB-PD protocols.
+
+This branch adds a **15..28 V EPR AVS candidate**, with 1 V button steps.
+The previously submitted fixed-voltage build is commit `a4284be9`; this branch
+does not replace that submission. See [AVS scope](docs/avs-candidate.md).
 
 This is experimental silicon: RTL and physical checks do not establish
 interoperability with a real HUSB238A, charger, cable or power board. Read
@@ -13,18 +17,29 @@ interoperability with a real HUSB238A, charger, cable or power board. Read
 - Starts by requesting 5 V, or the lowest usable advertised voltage.
 - UP/DOWN step through available fixed **5, 9, 12, 15 and 20 V** offers.
   Missing offers and offers below 1 A are skipped; the ends do not wrap.
+- With an EPR-capable source, UP above a confirmed fixed 15/20 V contract
+  enters EPR and requests the next integer AVS voltage. AVS steps cover
+  **15..28 V**, request **1 A**, and saturate at 28 V. DOWN below AVS 15 V
+  exits EPR before selecting a lower fixed offer.
 - Disables the external load during a requested voltage change.
 - Requires two consecutive checks of attachment, completed PD communication,
   idle AMS, matching contract, at least 1 A contract capacity, and measured
   VBUS within the programmed voltage window before enabling the load.
 - Monitors HUSB238A status and VBUS, with an active-high HUSB238A fault input
   and an active-low external eFuse fault input that immediately gate LOAD_EN.
-- Shows the confirmed voltage on an optional two-digit display, `--` while
-  unconfirmed, and `Er` after an error.
+- Reports confirmed voltage on uo[4:0] as an integer, AVS on uo[5], error on
+  uo[6] and waiting on uo[7]. Voltage/AVS fields are zero while LOAD_EN is low.
 
-The **1 A threshold is a capacity check**, not a programmed 1 A PD request or
-a current regulator. The HUSB238A chooses its RDO current; use an external
-current limiter appropriate to the load. PPS, AVS and EPR are outside this build.
+To make room for AVS and stronger cells, this candidate replaces the optional
+seven-segment display driver with a parallel readout. It still operates from
+UP/DOWN buttons without a computer or MCU doing negotiation. The devkit can
+read the output bits; a standalone numeric display needs external decoding.
+
+For fixed offers the **1 A threshold is a capacity check**; the HUSB238A chooses
+the RDO current. AVS explicitly requests 1 A. Neither mode regulates current:
+use an external current limiter. PPS, SPR AVS and voltages above 28 V are outside
+this candidate's scope. A source advertising EPR but failing entry or AVS
+qualification leaves the load off and requires reset/detach to recover.
 
 Default clock is **10 MHz**, I2C is **100 kHz**, button debounce is **20 ms**,
 polling is approximately **10 ms**, and negotiation timeout is **1.2 s**.
@@ -42,7 +57,7 @@ request -> verify -> enable load.
 
 | File | Purpose |
 |---|---|
-| `src/tt_um_caleb_pd_sink.v` | Pin connections, millisecond timer, buttons, display and final load guard |
+| `src/tt_um_caleb_pd_sink.v` | Pins, millisecond timer, buttons, parallel readout and final load guard |
 | `src/husb238a_control.v` | HUSB238A configuration, voltage selection, polling and confirmation |
 | `src/button_debounce.v` | Converts a bouncing physical button into one press pulse |
 | `src/i2c_register.v` | I2C register writes and reads with a repeated START |
@@ -50,6 +65,8 @@ request -> verify -> enable load.
 | `test/husb238a_model.v` | Independent simulated device and charger |
 | `test/tb_husb.v` | Integration and failure scenarios |
 | `test/tb_husb_production.v` | Public-pin test using the exact production settings |
+| `test/tb_husb_avs.v` | EPR entry/exit, AVS sweep and failure scenarios |
+| `test/tb_husb_avs_production.v` | Exact-clock AVS sweep and routed-gate bench |
 | `info.yaml` | Project metadata, source list, pins and 1x1 allocation |
 | `src/config.json` | Clock constraint and physical-flow settings |
 
@@ -74,6 +91,8 @@ python scripts/run_gate_test.py --netlist /path/to/design.nl.v \
   --primitives /path/to/primitives.v
 ```
 
+Add `--bench husb_avs_production` for the EPR AVS production sweep.
+
 This is a functional gate test, without SDF. An attempted timing-annotated run
 encountered unsupported timing checks and unmatched library paths in Icarus;
 it is not a valid timed-simulation result. OpenSTA checks setup/hold using the
@@ -85,7 +104,7 @@ Use **HUSB238A at 7-bit address 0x42**, with ADDR/ORIENT strapped to ground
 through the datasheet resistor. HUSB238 (without A) and FUSB302B are different
 devices and cannot use this register protocol. See [hardware](docs/hardware.md).
 
-The carrier can use its RP2040 to select the project and supply the clock.
+The carrier can use its onboard RP2 microcontroller to select the project and supply the clock.
 It does not perform this controller's voltage selection. The ASIC requires
 power, reset, clock and project selection.
 

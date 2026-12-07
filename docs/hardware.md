@@ -12,12 +12,16 @@ flowchart LR
     POWER --> LOAD[Load]
     POWER -->|FAULT_N| ASIC
     HUSB -->|FAULT| ASIC
-    ASIC --> DISP[Optional two-digit display]
+    ASIC --> READOUT[Parallel voltage/status outputs]
 ```
 
 The HUSB238A performs PD negotiation. The ASIC selects voltages and qualifies
 the reported contract and VBUS measurement before enabling the external load.
 The board is a connection specification, not a reviewed PCB or final BOM.
+This branch adds a 15..28 V EPR AVS candidate. See [AVS scope](avs-candidate.md).
+Components for a 20 V prototype need review before any 28 V test. The charger
+and cable must support EPR. Button/I2C/fault/load pins are unchanged. The display
+pins now provide a parallel voltage/status byte.
 
 ## ASIC pins
 
@@ -27,21 +31,23 @@ The board is a connection specification, not a reviewed PCB or final BOM.
 | ui[1] | DOWN | Active-high button, external pull-down |
 | ui[2] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high at 3.3 V |
 | ui[7:3] | Unused | Defined logic levels |
-| uo[6:0] | SEG_A..G | Segment resistors and display drivers |
-| uo[7] | Decimal point | Driven low |
+| uo[4:0] | VOLTS | Confirmed voltage as a binary integer; zero while LOAD_EN is low |
+| uo[5] | AVS | High for a qualified AVS contract with LOAD_EN high |
+| uo[6] | ERROR | Latched protocol or external fault |
+| uo[7] | WAITING | No confirmed contract, no latched error |
 | uio[0] | SCL | Open drain; pull up to 3.3 V |
 | uio[1] | SDA | Open drain; pull up to 3.3 V |
 | uio[2] | INT_N | Optional interrupt connection; polling is used |
 | uio[3] | FAULT_N | Active-low external eFuse fault; pull up to 3.3 V |
 | uio[4] | LOAD_EN | Downstream switch enable, external pull-down |
 | uio[5] | READY | Same qualified enable condition as LOAD_EN |
-| uio[6] | DIGIT_TENS | External digit-driver control |
-| uio[7] | DIGIT_ONES | External digit-driver control |
+| uio[6:7] | Unused inputs | Defined logic levels |
 | clk | Clock | 10 MHz |
 | rst_n | Reset | Active low; hold for at least ten clock cycles |
 
-The display is common cathode, with external low-side digit transistors.
-No display is required for operation. All ASIC signals are 3.3 V logic with
+The optional seven-segment driver was removed to fit AVS with stronger cells.
+A standalone numeric display needs external decoding; the devkit can read the
+parallel bits directly. All ASIC signals are 3.3 V logic with
 common ground. VBUS and high-voltage gate-drive nodes stay on the power board.
 
 ## HUSB238A wiring
@@ -54,7 +60,7 @@ common ground. VBUS and high-voltage gate-drive nodes stay on the power board.
 | SDA (9), SCL (10) | uio[1], uio[0]; proposed 4.7 kOhm pull-ups to 3.3 V |
 | INT_N (11) | uio[2], pull-up to 3.3 V; optional for this polling build |
 | EN_N (12) | Low to enable the device's operation |
-| FAULT/OUT2 (13) | ui[2]; firmware configures fault indication, normal polarity |
+| FAULT/OUT2 (13) | ui[2]; ASIC configures fault indication, normal polarity |
 | FLGIN (14) | Defined low if unused; follow the selected protection circuit |
 | CC1 (3), CC2 (4) | Corresponding USB-C CC pins with suitable protection |
 | VBUS (16) | Connector VBUS per the manufacturer reference circuit |
@@ -74,10 +80,14 @@ The HUSB238A provides Rd internally; do not add duplicate CC pull-downs.
   and include independent hardware overvoltage protection.
 - LOAD_EN controls a separate downstream, current-limited power path. It is held
   low through reset, deselection, startup and unconfirmed voltage transitions.
-- The 1 A threshold checks available/contracted capacity. It does not force a
-  1 A RDO and does not limit load current. Set the external eFuse limit separately.
+- Fixed-PDO 1 A checks measure available/contracted capacity; the HUSB238A chooses
+  that RDO current. EPR AVS explicitly requests 1 A. Neither limits load current.
+  Set the external eFuse limit separately.
 - The ASIC uses the HUSB238A's internal VBUS ADC, not an independent ASIC ADC.
-  Its acceptance codes correspond to approximately +/-5% around each target.
+  Fixed-PDO acceptance codes correspond to approximately +/-5% around each target.
+  The AVS window is +/-375 mV to distinguish adjacent 1 V targets; real ADC
+  accuracy and source settling remain to be validated. The measurement encoding
+  is not used to qualify requests above 28 V.
 - Raw HUSB_FAULT high or external FAULT_N low immediately gates LOAD_EN low.
   Fault latching uses synchronized samples. Detach/status changes are detected
   by polling, so their response is bounded by the poll/transaction interval.

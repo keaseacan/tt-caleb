@@ -39,6 +39,8 @@ module tb_husb_production;
                 $fatal(1,"production: no %0d V contract",voltage);
             end
             $display("production: %0d V ready at %0t",voltage,$time);
+            if(uo[4:0]!==voltage[4:0] || uo[7:5]!==0)
+                $fatal(1,"production: incorrect fixed-voltage/status readout");
         end
     endtask
     task button;

@@ -73,7 +73,9 @@ module tb_husb;
         button(0); wait_load(12);
         ui[1:0]=3; #6000000; ui[1:0]=0; #6000000;
         wait_load(12);
-        stretch=1; #100000; stretch=0; #6000000;
+        // A slave stretches an existing low clock period; pulling an idle or
+        // high SCL low would inject a new clock edge rather than stretch it.
+        @(negedge scl); stretch=1; #100000; stretch=0; #6000000;
         if(dut.host.error) $fatal(1,"valid clock stretching caused an error");
         // Unsolicited AMS: disconnect temporarily, then revalidate the contract.
         stall=1; #12000000;

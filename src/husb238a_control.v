@@ -1,6 +1,7 @@
 `default_nettype none
 // HUSB238A register host. This is the A variant (0x42), not HUSB238 (0x08).
-// Fixed 5/9/12/15/20 V only; the external device executes USB-PD messages.
+// Candidate: fixed SPR offers, plus 15..28 V EPR AVS at a requested 1 A.
+// The external device executes USB-PD, cable discovery and EPR keep-alive.
 module husb238a_control #(
     parameter integer CLK_HZ=10000000,
     parameter integer I2C_HZ=100000,
@@ -13,11 +14,14 @@ module husb238a_control #(
     output wire scl_low,sda_low,
     output reg attached,contract_valid,error,
     output reg [2:0] selected,
+    output wire [4:0] selected_volts,
+    output wire selected_avs,
     output wire busy,
     output reg [4:0] capabilities
 );
     localparam BOOT=0,CONFIG=1,IDLE=2,POLL=3,VBUS=4,EVALUATE=5,
-        SELECT=6,COMMAND=7,FAILED=8;
+        SELECT=6,COMMAND=7,FAILED=8,ENTER_EPR=9,GET_EPR=10,
+        EXIT_EPR=11,AVS_LOW=12,AVS_HIGH=13;
     (* fsm_encoding="binary" *) reg [3:0] state;
     reg [2:0] config_step,goal;
     reg [3:0] poll_step;
@@ -27,6 +31,10 @@ module husb238a_control #(
     reg ams_busy,thermal_fault,pd_comm,device_fault;
     reg [3:0] contract_code;
     reg current_good;
+    reg source_epr,epr_mode,entered_once,caps_requested,exit_requested,goal_avs;
+    reg [4:0] avs_goal;
+    reg [1:0] avs_range;
+    reg avs_power;
     reg [7:0] measured_voltage;
     wire bus_busy,bus_done,bus_error,read_valid;
     wire [5:0] index,read_index;
@@ -39,7 +47,21 @@ module husb238a_control #(
     localparam integer POLL_LAST=POLL_MS-1;
     localparam integer TIMEOUT_LAST=TIMEOUT_MS-1;
     wire transaction=state==CONFIG || state==POLL || state==VBUS ||
-        state==SELECT || state==COMMAND;
+        state==SELECT || state==COMMAND || state==ENTER_EPR ||
+        state==GET_EPR || state==EXIT_EPR || state==AVS_LOW || state==AVS_HIGH;
+    wire [8:0] avs_voltage_code={1'b0,avs_goal,3'b000}+{3'b000,avs_goal,1'b0};
+    // Only the standard 15..28/36/48 V EPR AVS ranges are accepted. Reject
+    // rounded/unknown range encodings rather than infer an unsafe endpoint.
+    wire avs_usable=source_epr && avs_range!=0 && avs_power;
+    function [4:0] fixed_volts;
+        input [2:0] code;
+        begin case(code)
+            0: fixed_volts=5; 1: fixed_volts=9; 2: fixed_volts=12;
+            3: fixed_volts=15; default: fixed_volts=20;
+        endcase end
+    endfunction
+    assign selected_volts=goal_avs ? avs_goal : fixed_volts(selected);
+    assign selected_avs=goal_avs;
     assign busy=!contract_valid && !error;
     always @* begin
         address=0; write_data=0; reading=0;
@@ -47,8 +69,10 @@ module husb238a_control #(
             CONFIG: case(config_step)
                 0: begin address=8'h0d; write_data=8'h00; end // No HVDCP; FAULT output.
                 1: begin address=8'h0e; write_data=8'h24; end // PD priority; reject DR_Swap.
-                2: begin address=8'h0f; write_data=8'h03; end // No PPS/AVS; sink PDO1 1.5 A.
-                3: begin address=8'h19; write_data=8'h08; end // Prefer 5 V before enable.
+                2: begin address=8'h0f; write_data=8'h0b; end // EPR AVS only; no PPS/SPR AVS.
+                3: begin address=8'h21; write_data=8'd20; end // SPR sink PDP: 20 W.
+                4: begin address=8'h22; write_data=8'd28; end // EPR sink PDP: 28 W.
+                5: begin address=8'h19; write_data=8'h08; end // Prefer 5 V before enable.
                 default: begin address=8'h02; write_data=8'h0b; end // Enable, 150 ms CC debounce.
             endcase
             POLL: begin
@@ -62,12 +86,20 @@ module husb238a_control #(
                     5: address=8'h6b;
                     6: address=8'h6c;
                     7: address=8'h6d;
-                    default: address=8'h6e;
+                    8: address=8'h6e;
+                    9: address=8'h69;
+                    10: address=8'h79;
+                    default: address=8'h78;
                 endcase
             end
             VBUS: begin address=8'h87; reading=1; end
-            SELECT: begin address=8'h19; write_data={2'b00,(goal+3'd1),3'b000}; end
+            SELECT: begin address=8'h19; write_data=goal_avs ? 8'hf0 : {2'b00,(goal+3'd1),3'b000}; end
             COMMAND: begin address=8'h18; write_data=8'h01; end
+            ENTER_EPR: begin address=8'h18; write_data=8'h19; end
+            GET_EPR: begin address=8'h18; write_data=8'h18; end
+            EXIT_EPR: begin address=8'h18; write_data=8'h1a; end
+            AVS_LOW: begin address=8'h1e; write_data=avs_voltage_code[7:0]; end
+            AVS_HIGH: begin address=8'h20; write_data={avs_voltage_code[8],7'd20}; end
             default: begin end
         endcase
     end
@@ -90,7 +122,12 @@ module husb238a_control #(
             if(n<selected && capabilities[n]) next_down=n[2:0];
     end
     reg voltage_good;
-    always @* case(goal) // ADC is 125 mV/LSB; conservative +/-5% windows.
+    wire [7:0] biased_adc=measured_voltage+8'd3;
+    always @* if(goal_avs) begin
+        // +/-375 mV: adjacent 1 V targets have non-overlapping ADC windows.
+        voltage_good=avs_goal>=15 && avs_goal<=28 &&
+            biased_adc[7:3]==avs_goal && biased_adc[2:0]!=7;
+    end else case(goal) // Fixed-PDO ADC windows are approximately +/-5%.
         0: voltage_good=measured_voltage>=38 && measured_voltage<=42;
         1: voltage_good=measured_voltage>=69 && measured_voltage<=75;
         2: voltage_good=measured_voltage>=92 && measured_voltage<=100;
@@ -99,7 +136,9 @@ module husb238a_control #(
         default: voltage_good=0;
     endcase
     wire confirmed=attached && pd_comm && !ams_busy && !thermal_fault &&
-        !device_fault && current_good && contract_code=={1'b0,(goal+3'd1)} && voltage_good;
+        !device_fault && current_good && voltage_good &&
+        (goal_avs ? (epr_mode && avs_usable && contract_code==13) :
+        (!epr_mode && contract_code=={1'b0,(goal+3'd1)}));
     always @(posedge clk) begin
         bus_go<=0;
         if(rst) begin
@@ -109,6 +148,8 @@ module husb238a_control #(
             attached<=0; contract_valid<=0; error<=0; capabilities<=0;
             ams_busy<=0; thermal_fault<=0; pd_comm<=0; device_fault<=0;
             contract_code<=0; current_good<=0; measured_voltage<=0;
+            source_epr<=0; epr_mode<=0; entered_once<=0; caps_requested<=0;
+            exit_requested<=0; goal_avs<=0; avs_goal<=15; avs_range<=0; avs_power<=0;
         end else begin
             if(tick_ms) begin
                 if(state==BOOT || (attached && !contract_valid && !error)) begin
@@ -118,15 +159,32 @@ module husb238a_control #(
             end
             if(read_valid) begin
                 if(state==POLL) case(poll_step)
-                    0: begin attached<=read_data[0]; ams_busy<=read_data[7]; thermal_fault<=read_data[3]; end
+                    0: begin attached<=read_data[0]; ams_busy<=read_data[7]; thermal_fault<=read_data[3]; epr_mode<=read_data[6]; end
                     1: begin pd_comm<=read_data[4]; device_fault<=read_data[1]; end
                     2: contract_code<=read_data[7:4];
-                    3: current_good<=read_data>=25; // Fixed-PDO current: >=1 A.
+                    3: current_good<=read_data>=(contract_code==13 ? 8'd20 : 8'd25);
                     4: capabilities[0]<=read_data[7] && read_data[6:0]>=10;
                     5: capabilities[1]<=read_data[7] && read_data[6:0]>=10;
                     6: capabilities[2]<=read_data[7] && read_data[6:0]>=10;
                     7: capabilities[3]<=read_data[7] && read_data[6:0]>=10;
                     8: capabilities[4]<=read_data[7] && read_data[6:0]>=10;
+                    9: source_epr<=read_data[0];
+                    10: begin
+                        if(!read_data[7] || read_data[1:0]!=2) avs_range<=0;
+                        else case(read_data[6:2])
+                            8: avs_range<=1;
+                            16: avs_range<=2;
+                            28: avs_range<=3;
+                            default: avs_range<=0;
+                        endcase
+                    end
+                    // >=1 A at the advertised maximum, not just at our target.
+                    11: case(avs_range)
+                        1: avs_power<=read_data>=28;
+                        2: avs_power<=read_data>=36;
+                        3: avs_power<=read_data>=48;
+                        default: avs_power<=0;
+                    endcase
                     default: begin end
                 endcase
                 if(state==VBUS) measured_voltage<=read_data;
@@ -136,13 +194,18 @@ module husb238a_control #(
                 launched<=0;
                 if(bus_error) begin state<=FAILED; error<=1; contract_valid<=0; end
                 else case(state)
-                    CONFIG: if(config_step==4) begin state<=IDLE; poll_age<=POLL_LAST[3:0]; end
+                    CONFIG: if(config_step==6) begin state<=IDLE; poll_age<=POLL_LAST[3:0]; end
                         else config_step<=config_step+1'b1;
-                    POLL: if(poll_step==8) state<=VBUS;
+                    POLL: if(poll_step==11) state<=VBUS;
                         else poll_step<=poll_step+1'b1;
                     VBUS: state<=EVALUATE;
                     SELECT: state<=COMMAND;
                     COMMAND: begin waiting<=1; pending<=0; stable_sample<=0; state<=IDLE; poll_age<=0; end
+                    ENTER_EPR: begin entered_once<=1; state<=IDLE; poll_age<=0; end
+                    GET_EPR: begin caps_requested<=1; state<=IDLE; poll_age<=0; end
+                    EXIT_EPR: begin exit_requested<=1; entered_once<=0; caps_requested<=0; state<=IDLE; poll_age<=0; end
+                    AVS_LOW: state<=AVS_HIGH;
+                    AVS_HIGH: state<=SELECT;
                     default: state<=IDLE;
                 endcase
             end
@@ -154,12 +217,26 @@ module husb238a_control #(
                     if(!attached) begin
                         contract_valid<=0; pending<=1; waiting<=0; stable_sample<=0;
                         selected<=0; goal<=0; timer<=0; error<=0;
+                        goal_avs<=0; entered_once<=0; caps_requested<=0; exit_requested<=0;
                     end else if(thermal_fault || ((waiting || contract_valid) && device_fault)) begin
                         contract_valid<=0; error<=1;
                     end else if(!error) begin
-                        if(pending && !ams_busy && pd_comm && capabilities!=0) begin
-                            if(!capabilities[goal]) goal<=lowest;
-                            contract_valid<=0; stable_sample<=0; state<=SELECT;
+                        if(goal_avs && (waiting || contract_valid) && (!epr_mode || !avs_usable)) begin
+                            error<=1; contract_valid<=0;
+                        end else if(pending && !ams_busy && pd_comm && capabilities!=0) begin
+                            contract_valid<=0; stable_sample<=0;
+                            if(goal_avs) begin
+                                if(!source_epr) begin error<=1; end
+                                else if(!epr_mode) begin
+                                    if(!entered_once) state<=ENTER_EPR;
+                                end else if(!caps_requested) state<=GET_EPR;
+                                else if(avs_usable) state<=AVS_LOW;
+                            end else if(epr_mode) begin
+                                if(!exit_requested) state<=EXIT_EPR;
+                            end else begin
+                                if(!capabilities[goal]) goal<=lowest;
+                                state<=SELECT; exit_requested<=0;
+                            end
                         end else if(waiting && confirmed) begin
                             if(stable_sample) begin
                                 selected<=goal; contract_valid<=1; waiting<=0; timer<=0;
@@ -178,7 +255,17 @@ module husb238a_control #(
                 default: begin end
             endcase
             if(contract_valid && !error && (up_press ^ down_press)) begin
-                if((up_press && next_up!=selected) || (down_press && next_down!=selected)) begin
+                if(goal_avs && (down_press || avs_goal<28)) begin
+                    if(down_press && avs_goal==15) begin
+                        goal_avs<=0;
+                        goal<=capabilities[2] ? 3'd2 : capabilities[1] ? 3'd1 : 3'd0;
+                    end else avs_goal<=up_press ? avs_goal+1'b1 : avs_goal-1'b1;
+                    pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
+                end else if(!goal_avs && up_press && source_epr && selected>=3) begin
+                    goal_avs<=1; avs_goal<=fixed_volts(selected)+1'b1;
+                    entered_once<=0; caps_requested<=0; exit_requested<=0;
+                    pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
+                end else if(!goal_avs && ((up_press && next_up!=selected) || (down_press && next_down!=selected))) begin
                     goal<=up_press ? next_up : next_down;
                     pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
                 end

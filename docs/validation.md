@@ -8,7 +8,8 @@ status and ADC fields. No real HUSB238A/charger testing has been performed.
 
 ## RTL tests
 
-`python scripts/run_tests.py` compiles and runs two independent pin-level benches.
+`python scripts/run_tests.py` compiles and runs four pin-level benches against
+an independently written device model.
 
 `tb_husb` checks the 0x42 I2C address and initialization writes, repeated START
 reads, available voltage selection, missing/low-current offers, newly available
@@ -23,10 +24,15 @@ from an insufficient-current 5 V offer and timeout with no usable offers.
 20 ms debounce, approximately 10 ms polling and 1.2 s negotiation timeout. The
 independent model includes 150 ms attach delay, delayed contract completion and
 later VBUS settling. It checks 5/9/15/20 V, fault latching and deselection through
-public chip pins. The display itself has not been optically/hardware tested.
+public chip pins, including the fixed-voltage/status output byte.
 
 The model checks register behavior. It does not simulate CC analog thresholds,
 PD waveforms, real source policy, protection circuitry or ADC accuracy.
+
+`tb_husb_avs` and `tb_husb_avs_production` exercise the EPR AVS candidate.
+See [avs-candidate.md](avs-candidate.md) for the exact scope and failure cases.
+The production bench checks the parallel voltage/status byte through public
+pins, including 28 V AVS and a latched-fault indication.
 
 ## Gate and physical checks
 
@@ -45,9 +51,12 @@ implementation. They are retained under `archive/fusb302/`.
 2. Complete and review the external schematic and protection/power components.
 3. Test startup and PD resets from a stable supply, both cable orientations,
    multiple chargers and unsupported voltage offers.
+   For AVS, verify EPR entry/exit, source/cable checks and keep-alive behavior
+   with a PD analyzer. Compare the real ADC to a calibrated meter at every
+   target, including the 25.5 V request-encoding boundary.
 4. Measure VBUS transitions, fault response and load steps with a PD analyzer,
    oscilloscope and electronic load.
-5. Verify the optional display's electrical drive and multiplexing on the board.
+5. Verify the parallel output levels and any optional external display decoder.
 
 Passing generated-layout checks establishes the reported macro checks; it does
 not establish USB-IF compliance or guarantee that a real board will operate.
