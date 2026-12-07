@@ -1,26 +1,26 @@
 {
-  "source_commit": "6bb2c6270312326e6ac4d7ea6103b7cf10107196",
+  "source_commit": "f96dd19fd83d1116d48b68c4584fd79e1fd11a47",
   "source_sha256": {
-    "info.yaml": "98df284275705d6ae886070d249f157cc9587d056812f8c22d5b7f954e31a33e",
+    "info.yaml": "50b43a37885a953514b0fcd40a2f367089e7ec0d211177e1cab8b12fe70434a4",
     "src/button_debounce.v": "723dd85f4b72a8a3b2e6042d3c72c491dc799f6ddf5bdde5d5db290c8e12668a",
-    "src/husb238a_control.v": "175d7ec35a6f2b91887cc1abd420411e650efbb57e1bee0f21d8ed32f81386e9",
+    "src/husb238a_control.v": "c05b0a0af60d837f5fca5e9764646da64c03bdce8c2acd92f2066fc928d0d224",
     "src/i2c_byte.v": "5302936ba947bd8c8069f0caf391d2091d5b7548191f9b06a0a0908f4917b3ba",
     "src/i2c_register.v": "d3f221ab8ed0354ade928b6398e56e0f8cb946ed6d9162a892235c0418724a8e",
-    "src/tt_um_caleb_pd_sink.v": "de0255d793be8ccfaa91b7329b1bcd3d716042fc8fde06a04e3bd37de2e96f95",
-    "src/config.json": "d699f80ec06f530697a4b129acbf3261d28025e0bfa29530c2de3a3371a9d378"
+    "src/tt_um_caleb_pd_sink.v": "4b3d0a3260b06ef93d0a3f13efb9bb3790e948c81ef0aead72fd3ea1ad5b8baf",
+    "src/config.json": "753f472ce2cf17bdf09853a4df291147f9175efc8b6e25fd088de85a57ba7d77"
   },
   "source_hash_format": "UTF-8, LF line endings",
   "workflow_url": null,
-  "local_run": "husb-dip-avs28-strong",
+  "local_run": "husb-pps8-release",
   "librelane": "3.0.14",
   "pdk": "gf180mcuD",
   "pdk_revision": "54435919abffb937387ec956209f9cf5fd2dfbee",
   "tiles": "1x1",
   "clock_period_ns": 100.0,
   "core_area_um2": 51967,
-  "standard_cell_area_um2": 46836.8,
-  "standard_cells": 2020,
-  "flip_flops": 155,
+  "standard_cell_area_um2": 41368.5,
+  "standard_cells": 2216,
+  "flip_flops": 153,
   "route_drc_errors": 0,
   "magic_drc_errors": 0,
   "lvs_errors": 0,
@@ -28,72 +28,72 @@
   "timing": [
     {
       "corner": "nom_tt_025C_3v30",
-      "setup_slack_ns": 48.822550939531816,
-      "hold_slack_ns": 0.762500084654508,
+      "setup_slack_ns": 50.95346511162904,
+      "hold_slack_ns": 0.6807716805191047,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "nom_ss_125C_3v00",
-      "setup_slack_ns": 38.7726342007099,
-      "hold_slack_ns": 1.8177020403346256,
+      "setup_slack_ns": 42.637951265426686,
+      "hold_slack_ns": 1.6711006385003817,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "nom_ff_n40C_3v60",
-      "setup_slack_ns": 53.190562793161334,
-      "hold_slack_ns": 0.3178943864790819,
+      "setup_slack_ns": 54.538455295591895,
+      "hold_slack_ns": 0.264837492765509,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_tt_025C_3v30",
-      "setup_slack_ns": 49.238868598328956,
-      "hold_slack_ns": 0.7762533058279272,
+      "setup_slack_ns": 51.165004348188596,
+      "hold_slack_ns": 0.6837588466736441,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_ss_125C_3v00",
-      "setup_slack_ns": 39.55886397091926,
-      "hold_slack_ns": 1.8437927262404217,
+      "setup_slack_ns": 43.03912725809655,
+      "hold_slack_ns": 1.6766593032972847,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_ff_n40C_3v60",
-      "setup_slack_ns": 53.44350890881838,
-      "hold_slack_ns": 0.325613101253786,
+      "setup_slack_ns": 54.66637430792858,
+      "hold_slack_ns": 0.2664968321450431,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_tt_025C_3v30",
-      "setup_slack_ns": 48.32237857740236,
-      "hold_slack_ns": 0.7466050211614066,
+      "setup_slack_ns": 50.699218702728786,
+      "hold_slack_ns": 0.6768761298601264,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_ss_125C_3v00",
-      "setup_slack_ns": 37.83022002733591,
-      "hold_slack_ns": 1.7873107943990134,
+      "setup_slack_ns": 42.158281614517456,
+      "hold_slack_ns": 1.6645587601650635,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_ff_n40C_3v60",
-      "setup_slack_ns": 52.88625864711105,
-      "hold_slack_ns": 0.30880543440863245,
+      "setup_slack_ns": 54.38427462299878,
+      "hold_slack_ns": 0.26266567442331407,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
@@ -101,25 +101,25 @@
   ],
   "validation_proofs": {
     "rtl": {
-      "log": "build/dip-rtl-final-results.txt",
-      "sha256": "7501ad599179c905762daa47b1893d6599988109f17ce7f240c3038a875610a0"
+      "log": "build/pps8-rtl-release.txt",
+      "sha256": "e9c8a8d7f43313edc2e01cf577493fc6db7252413998207c824035b13a33ea45"
     },
-    "fixed_extra": {
-      "log": "build/dip-unit-fixed-final.txt",
-      "sha256": "37e2cffbf11a64bd3029c8f628c5323aa8f2be61857d03e5c37b044ec0b4411e"
+    "pps_extra": {
+      "log": "build/pps8-unit-release-extra.txt",
+      "sha256": "9e4fd0ef170ddff7374fe54b05876896c409098cb800e23a66e77af595235b9d"
     },
     "routed_gate": {
-      "log": "build/dip-gate-final-results.txt",
-      "sha256": "767fc888320e08de613f1be85fc83e495f0737b8d5778774e149ad1dcb90e712",
-      "bench": "husb_avs_production",
+      "log": "build/pps8-gate-release.txt",
+      "sha256": "3618dc669abc95863c88569dcb01dcd67905df5cbc196ec8359fddaf0c19a30e",
+      "bench": "husb_pps_production",
       "timing_annotated": false
     }
   },
   "test_sha256": {
-    "test/husb238a_model.v": "ef542f5fdccbe3c9e4148ebb7c8976485a787b58831a787d02e70771bcc21654",
-    "test/tb_husb.v": "d05161036c45987a3c43e5f2c04fa3962f2865ba990133f828b18a037694493a",
-    "test/tb_husb_avs.v": "30aa7f98a5820a3dea09f651818b4753c16e887493d4c6842460caf56db8bb5f",
-    "test/tb_husb_avs_production.v": "15020c5f2010311d52280150444e1838bd98cde63b42e38fa20a3b86fb9f376a",
-    "test/tb_husb_production.v": "974ce089baea819b3dc2ef000bfa92ab971a2dbd803860f98bb04918545f5a4b"
+    "test/husb238a_model.v": "3a490e8f91e8c7619ba4057db017dbe9eae1a6c3b30fbc527bcdc386ccb9cf28",
+    "test/tb_husb.v": "8a959aba784bed8450eb06418235c5413aaf93923f6178fe6f1acd7f0b8c00f6",
+    "test/tb_husb_pps.v": "c3faa2a3ff3a37e3f900b107a075bd7012c739d8c2fce9eb5c811debbbeca47d",
+    "test/tb_husb_pps_production.v": "ff90dbfb6fdc946324633fe1c4e28c650226cdc9e9de0cd7dd0ca08c1770567e",
+    "test/tb_husb_production.v": "f922ff841503dac41267a070cb4cb076a4271909ca72f6357944730336086922"
   }
 }
