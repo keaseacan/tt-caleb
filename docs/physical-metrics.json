@@ -1,26 +1,26 @@
 {
-  "source_commit": "03da00e4d4e7301062e36b975cc6f9be59c548b1",
+  "source_commit": "6bb2c6270312326e6ac4d7ea6103b7cf10107196",
   "source_sha256": {
-    "info.yaml": "8a1e7742e50ea944f37da0127c23b5f44146c56e69ea6b2c401c343f08988125",
-    "src/button_debounce.v": "34617e7d51474423d09ce9702fd0c35ce1f4037b491641bb21de28600f2d0d37",
-    "src/husb238a_control.v": "2810d3d8edd0025eb0f9f751eae7c7e93e6410ccc1d996e76adc77bf7b0a30d6",
-    "src/i2c_byte.v": "c334f27dd2bedb7fc07e38bb44e8c3e6da407519889dd34a55c171e906f664ba",
+    "info.yaml": "98df284275705d6ae886070d249f157cc9587d056812f8c22d5b7f954e31a33e",
+    "src/button_debounce.v": "723dd85f4b72a8a3b2e6042d3c72c491dc799f6ddf5bdde5d5db290c8e12668a",
+    "src/husb238a_control.v": "175d7ec35a6f2b91887cc1abd420411e650efbb57e1bee0f21d8ed32f81386e9",
+    "src/i2c_byte.v": "5302936ba947bd8c8069f0caf391d2091d5b7548191f9b06a0a0908f4917b3ba",
     "src/i2c_register.v": "d3f221ab8ed0354ade928b6398e56e0f8cb946ed6d9162a892235c0418724a8e",
-    "src/tt_um_caleb_pd_sink.v": "e40e8cf40c73b7fa3bce6393b705552007f7224121e3a81641f56b89a1ac6465",
-    "src/config.json": "49dbe401ebb421f4d0fefd0fcf3cd3b8ed1988939cf2beb70750aab43ee23d57"
+    "src/tt_um_caleb_pd_sink.v": "de0255d793be8ccfaa91b7329b1bcd3d716042fc8fde06a04e3bd37de2e96f95",
+    "src/config.json": "d699f80ec06f530697a4b129acbf3261d28025e0bfa29530c2de3a3371a9d378"
   },
   "source_hash_format": "UTF-8, LF line endings",
   "workflow_url": null,
-  "local_run": "husb-avs-exit-margin",
+  "local_run": "husb-dip-avs28-strong",
   "librelane": "3.0.14",
   "pdk": "gf180mcuD",
   "pdk_revision": "54435919abffb937387ec956209f9cf5fd2dfbee",
   "tiles": "1x1",
   "clock_period_ns": 100.0,
   "core_area_um2": 51967,
-  "standard_cell_area_um2": 46110.2,
-  "standard_cells": 1980,
-  "flip_flops": 160,
+  "standard_cell_area_um2": 46836.8,
+  "standard_cells": 2020,
+  "flip_flops": 155,
   "route_drc_errors": 0,
   "magic_drc_errors": 0,
   "lvs_errors": 0,
@@ -28,72 +28,72 @@
   "timing": [
     {
       "corner": "nom_tt_025C_3v30",
-      "setup_slack_ns": 51.376980568543004,
-      "hold_slack_ns": 0.7729759273665432,
+      "setup_slack_ns": 48.822550939531816,
+      "hold_slack_ns": 0.762500084654508,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "nom_ss_125C_3v00",
-      "setup_slack_ns": 43.713872869912166,
-      "hold_slack_ns": 1.8672299790423195,
+      "setup_slack_ns": 38.7726342007099,
+      "hold_slack_ns": 1.8177020403346256,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "nom_ff_n40C_3v60",
-      "setup_slack_ns": 54.71611940626603,
-      "hold_slack_ns": 0.3142459714723745,
+      "setup_slack_ns": 53.190562793161334,
+      "hold_slack_ns": 0.3178943864790819,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_tt_025C_3v30",
-      "setup_slack_ns": 51.737140480631105,
-      "hold_slack_ns": 0.8325442793036992,
+      "setup_slack_ns": 49.238868598328956,
+      "hold_slack_ns": 0.7762533058279272,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_ss_125C_3v00",
-      "setup_slack_ns": 44.38982640441274,
-      "hold_slack_ns": 1.9694468835428194,
+      "setup_slack_ns": 39.55886397091926,
+      "hold_slack_ns": 1.8437927262404217,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "min_ff_n40C_3v60",
-      "setup_slack_ns": 54.93576948838368,
-      "hold_slack_ns": 0.3507358946993399,
+      "setup_slack_ns": 53.44350890881838,
+      "hold_slack_ns": 0.325613101253786,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_tt_025C_3v30",
-      "setup_slack_ns": 50.94914145895966,
-      "hold_slack_ns": 0.703178868369623,
+      "setup_slack_ns": 48.32237857740236,
+      "hold_slack_ns": 0.7466050211614066,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_ss_125C_3v00",
-      "setup_slack_ns": 42.9088705600931,
-      "hold_slack_ns": 1.742668725316272,
+      "setup_slack_ns": 37.83022002733591,
+      "hold_slack_ns": 1.7873107943990134,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
     },
     {
       "corner": "max_ff_n40C_3v60",
-      "setup_slack_ns": 54.45477467523477,
-      "hold_slack_ns": 0.27180769515584147,
+      "setup_slack_ns": 52.88625864711105,
+      "hold_slack_ns": 0.30880543440863245,
       "slew_violations": 0,
       "fanout_violations": 0,
       "capacitance_violations": 0
@@ -101,14 +101,25 @@
   ],
   "validation_proofs": {
     "rtl": {
-      "log": "build/avs-rtl-exit-results.txt",
-      "sha256": "bf1e95e67e139ccda8d8ae6314149f020b2f37fd41030673273b37cd0284d991"
+      "log": "build/dip-rtl-final-results.txt",
+      "sha256": "7501ad599179c905762daa47b1893d6599988109f17ce7f240c3038a875610a0"
+    },
+    "fixed_extra": {
+      "log": "build/dip-unit-fixed-final.txt",
+      "sha256": "37e2cffbf11a64bd3029c8f628c5323aa8f2be61857d03e5c37b044ec0b4411e"
     },
     "routed_gate": {
-      "log": "build/avs-gate-exit-margin-results.txt",
-      "sha256": "e66f0d44dcb66f8d90df8ae2dbb5d93605047603956b94206e3019b40c690972",
+      "log": "build/dip-gate-final-results.txt",
+      "sha256": "767fc888320e08de613f1be85fc83e495f0737b8d5778774e149ad1dcb90e712",
       "bench": "husb_avs_production",
       "timing_annotated": false
     }
+  },
+  "test_sha256": {
+    "test/husb238a_model.v": "ef542f5fdccbe3c9e4148ebb7c8976485a787b58831a787d02e70771bcc21654",
+    "test/tb_husb.v": "d05161036c45987a3c43e5f2c04fa3962f2865ba990133f828b18a037694493a",
+    "test/tb_husb_avs.v": "30aa7f98a5820a3dea09f651818b4753c16e887493d4c6842460caf56db8bb5f",
+    "test/tb_husb_avs_production.v": "15020c5f2010311d52280150444e1838bd98cde63b42e38fa20a3b86fb9f376a",
+    "test/tb_husb_production.v": "974ce089baea819b3dc2ef000bfa92ab971a2dbd803860f98bb04918545f5a4b"
   }
 }
