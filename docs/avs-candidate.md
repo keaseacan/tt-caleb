@@ -2,31 +2,59 @@
 
 This candidate is separate from the fixed-voltage submission at `a4284be9`.
 It targets the same GF180 **1x1 tile**, **10 MHz** clock and external **HUSB238A**.
-The button/I2C/fault/load pins are unchanged. This candidate replaces the
+The DIP input and handshake pins are listed below. This candidate replaces the
 optional seven-segment output with a parallel voltage/status byte to save area.
 No MCU firmware performs voltage selection.
 
-## Button behavior
+## DIP switches and APPLY
 
-- At startup, explicitly select and confirm 5 V or the lowest usable fixed offer.
-- On an ordinary source, retain the fixed 5/9/12/15/20 V sequence, skipping
-  absent offers and capacity below 1 A.
-- On an EPR-capable source, UP from fixed 15 V requests AVS 16 V; UP from
-  fixed 20 V requests AVS 21 V. The HUSB238A must enter EPR and obtain EPR
-  source capabilities before the AVS request is issued.
-- In AVS, UP/DOWN change the target by 1 V within 15..28 V. The upper end
-  saturates. DOWN from AVS 15 V first establishes fixed 12/9/5 V according to
-  availability while still in EPR, then exits EPR and reconfirms the SPR
-  contract before enabling the load. UP can subsequently enter AVS again.
-- Presses during negotiation and simultaneous UP/DOWN presses are ignored.
-- This is 1 V user control, not fractional-step AVS control.
+Five switches encode **integer volts** on **ui[7:3]**, with ui[3] the least
+significant bit. A separate active-high **APPLY button on ui[0]** captures the
+setting after 20 ms debounce. ui[1] is unused; tie it low. Changing switches
+alone does not change the requested voltage. No MCU or serial command is needed.
 
-EPR entry is prioritized above a confirmed fixed 15/20 V when the source
-advertises EPR capability. There is no automatic fixed-PDO fallback after entry
-fails. In particular, an EPR charger used with an SPR-only cable can stop at
-fixed 15 V and fail the next UP request instead of offering fixed 20 V. Reset
-returns to the startup voltage; it does not remove the cable limitation.
-This candidate is intended for validation with an EPR-capable charger and cable.
+| Target | ui[7:3], binary | Selection |
+|---|---|---|
+| OFF | 00000 | Disconnect downstream load; upstream VBUS may remain present |
+| 5 V | 00101 | Exact advertised fixed PDO |
+| 9 V | 01001 | Exact advertised fixed PDO |
+| 12 V | 01100 | Exact advertised fixed PDO |
+| 15 V | 01111 | Fixed PDO preferred, otherwise EPR AVS |
+| 20 V | 10100 | Fixed PDO preferred, otherwise EPR AVS |
+| 24 V | 11000 | EPR AVS |
+| 28 V | 11100 | EPR AVS |
+
+All integer targets **15..28 V** are selectable through AVS when the source
+advertises EPR; the source and cable must then pass EPR negotiation. Fixed
+5/9/12/15/20 V offers must advertise at least 1 A. Explicit targets do not
+silently fall back to a different voltage. Codes 1..4, 6..8, 10, 11, 13, 14 and
+29..31, unavailable offers, and nonzero APPLY while busy are rejected: no new
+PD command is issued, the load is disconnected, and REJECT goes high. A later
+valid APPLY recovers an input rejection without reset. A valid identical target
+does not renegotiate. APPLY=0 V always leaves the load off, including across a
+pending negotiation; it does not command the charger to zero volts.
+
+At reset or a detected reattachment, the ASIC first qualifies 5 V (or the lowest
+usable fixed offer) with the load disconnected, then automatically captures the
+DIP setting once. A boot setting of 24 V therefore does not briefly enable the
+load at 5 V. Boot OFF stays off. An invalid boot target sets REJECT and stays off.
+Reset is a restart, not OFF: it reapplies the current DIP setting.
+
+**READY (uio[5])** means an internal contract is qualified and a nonzero request
+can be accepted; it can be high while the load is OFF. **ACK (uio[7])** goes high
+when debounced APPLY is captured, including a rejected attempt, and clears after
+debounced release. **REJECT (uio[6])** records the last attempt; a valid/OFF
+attempt or reset clears it. An automatic startup capture also updates REJECT.
+Read REJECT when ACK is high. ACK confirms capture, not completion of negotiation.
+
+For switch wiring, connect each data switch to 3.3 V and add a 10 kOhm pull-down
+on each input. Use the same arrangement for APPLY. Set the switches at least
+1 ms before pressing APPLY and hold them through ACK. Release APPLY for at
+least 25 ms before another press. At boot, set switches before releasing reset
+and hold them until READY/LOAD_EN settles. The parallel data bus is a static
+bundled input qualified by the debounced strobe; it is not an asynchronous
+high-speed streaming interface. OFF uses the same debounce and is not an
+emergency-stop input. The separate raw fault inputs gate LOAD_EN immediately.
 
 ## Parallel readout
 
@@ -36,13 +64,15 @@ This candidate is intended for validation with an EPR-capable charger and cable.
 | uo[5] | Confirmed AVS contract; zero while LOAD_EN is low |
 | uo[6] | Latched protocol or external fault |
 | uo[7] | Waiting for a contract, with no latched fault |
-| uio[6:7] | Unused inputs, replacing former digit-driver outputs |
+| uio[5] | READY: qualified internal contract, accepts a nonzero request |
+| uio[6] | REJECT: last capture invalid/unsupported/busy |
+| uio[7] | ACK: debounced APPLY captured, held until release |
 
 For example, 5 V fixed reads 0x05; 28 V AVS reads 0x3C; waiting reads 0x80;
 a latched fault reads 0x40. The devkit can display these bits. Decoding an
 output byte in test equipment is `volts = output_byte & 0x1f`; the next three
 bits are AVS/error/waiting. A standalone numeric display needs external
-decoding. The ASIC still controls the buttons and power path autonomously.
+decoding. The ASIC controls the switch interface and power path autonomously.
 
 ## Register and qualification choices
 
@@ -101,15 +131,16 @@ HUSB238A or power-board test has been performed.
 
 ## Verification
 
-`scripts/run_tests.py` runs the original fixed-mode benches and two AVS benches.
+`scripts/run_tests.py` runs two fixed-mode DIP benches and two AVS DIP benches.
 The independent I2C model checks command order, split voltage/current fields
 and capability/range limits. The AVS integration bench covers the complete
-15..28 V sweep, return to SPR and reentry, 25.5 V encoding boundary, adjacent
+16..28 V sweep, return to SPR and reentry, 25.5 V encoding boundary, adjacent
 ADC mismatches, insufficient current/PDP, denied entry, reserved ranges, EPR
 loss, source capability withdrawal, rejection, raw faults, detach, NACK, reset
 and deselection. The production bench uses the exact synthesized defaults and
 150 ms attach delay, sweeps 16..28 V, checks the parallel voltage/status byte,
-saturation, fault latching and reset while still in EPR.
+DIP auto-start without an intermediate load-enable pulse, invalid/OFF inputs,
+identical-target handling, fault latching and reset while still in EPR.
 
 The exit ordering follows USB PD commanded-exit rules: establish an SPR PDO
 contract before EPR_Mode Exit. See the [TI USB-C engineering guide, EPR

@@ -23,11 +23,17 @@ module tt_um_caleb_pd_sink #(
     always @(posedge clk)
         if(rst || tick_ms) prescale<=0;
         else prescale<=prescale+1'b1;
-    wire up_press,down_press;
-    button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) up_button (
-        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(ui_in[0]),.press(up_press));
-    button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) down_button (
-        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(ui_in[1]),.press(down_press));
+    // DIP bits ui[7:3] are held stable before APPLY and until ACK. A single
+    // debouncer synchronizes APPLY; changing DIP bits alone does not request PD.
+    wire apply_press,apply_level;
+    button_debounce #(.DEBOUNCE_MS(DEBOUNCE_MS)) apply_button (
+        .clk(clk),.rst(rst),.tick_ms(tick_ms),.button(ui_in[0]),
+        .press(apply_press),.stable(apply_level));
+    wire [4:0] requested_volts=ui_in[7:3];
+    wire host_ready,request_accepted;
+    reg boot_pending,request_enabled,ack,rejected;
+    wire request_event=apply_press || (boot_pending && host_ready);
+    wire set_voltage=request_event && host_ready && requested_volts!=0;
 
     wire scl_low,sda_low,attached,host_fault;
     wire [4:0] capabilities;
@@ -38,10 +44,11 @@ module tt_um_caleb_pd_sink #(
     husb238a_control #(.CLK_HZ(CLK_HZ),.I2C_HZ(I2C_HZ),.STARTUP_MS(STARTUP_MS),
         .POLL_MS(POLL_MS),.TIMEOUT_MS(TIMEOUT_MS)) host (
         .clk(clk),.rst(rst),.tick_ms(tick_ms),
-        .up_press(up_press),.down_press(down_press),
+        .set_voltage(set_voltage),.requested_volts(requested_volts),
         .scl_in(uio_in[0]),.sda_in(uio_in[1]),.scl_low(scl_low),.sda_low(sda_low),
         .attached(attached),.error(host_fault),.contract_valid(contract_valid),
         .selected(selected),.selected_volts(selected_volts),.selected_avs(selected_avs),
+        .request_accepted(request_accepted),
         .busy(busy),.capabilities(capabilities));
 
     // FAULT_N must have an external pull-up. Reset/deselection always drops LOAD_EN.
@@ -55,13 +62,29 @@ module tt_um_caleb_pd_sink #(
         else if(!fault_sync[1] || (contract_valid && pd_fault_sync[1])) fault_latched<=1;
     end
     wire error=host_fault || fault_latched;
-    wire load_enable=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !ui_in[2];
+    assign host_ready=ena && rst_n && contract_valid && attached && !error && uio_in[3] && !ui_in[2];
+    wire load_enable=request_enabled && host_ready;
+    always @(posedge clk) begin
+        if(rst) begin boot_pending<=1; request_enabled<=0; ack<=0; rejected<=0; end
+        else begin
+            if(!apply_level) ack<=0;
+            else if(apply_press) ack<=1;
+            if(!attached) begin boot_pending<=1; request_enabled<=0; end
+            else begin
+                if(request_event && host_ready) boot_pending<=0;
+                // OFF, invalid and busy requests all leave the load off. A
+                // valid identical target can enable an already-qualified rail.
+                if(request_event) request_enabled<=request_accepted;
+            end
+            if(request_event) rejected<=requested_volts!=0 && !request_accepted;
+        end
+    end
 
     // Compact parallel readout: integer volts, AVS, error, waiting.
     // Voltage and AVS fields are valid only while the qualified load is enabled.
     assign uo_out=(ena && rst_n) ? {(!contract_valid && !error),error,
         (selected_avs && load_enable),(load_enable ? selected_volts : 5'd0)} : 8'b0;
-    assign uio_out={2'b00,load_enable,load_enable,4'b0000};
-    assign uio_oe=(ena && rst_n) ? {2'b00,2'b11,2'b00,sda_low,scl_low} : 8'b0;
-    wire unused=&{ui_in[7:3],uio_in[7:4],uio_in[2],busy,capabilities,selected,1'b0};
+    assign uio_out={ack,rejected,host_ready,load_enable,4'b0000};
+    assign uio_oe=(ena && rst_n) ? {4'b1111,2'b00,sda_low,scl_low} : 8'b0;
+    wire unused=&{ui_in[1],uio_in[7:4],uio_in[2],busy,capabilities,selected,1'b0};
 endmodule

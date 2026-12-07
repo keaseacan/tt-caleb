@@ -9,13 +9,15 @@ module husb238a_control #(
     parameter integer POLL_MS=10,
     parameter integer TIMEOUT_MS=1200
 )(
-    input wire clk,rst,tick_ms,up_press,down_press,
+    input wire clk,rst,tick_ms,set_voltage,
+    input wire [4:0] requested_volts,
     input wire scl_in,sda_in,
     output wire scl_low,sda_low,
     output reg attached,contract_valid,error,
     output reg [2:0] selected,
     output wire [4:0] selected_volts,
     output wire selected_avs,
+    output wire request_accepted,
     output wire busy,
     output reg [4:0] capabilities
 );
@@ -115,16 +117,29 @@ module husb238a_control #(
         .scl_in(scl_in),.sda_in(sda_in),.scl_low(scl_low),.sda_low(sda_low));
 
     integer n;
-    reg [2:0] next_up,next_down,lowest;
+    reg [2:0] lowest,requested_fixed;
+    reg requested_is_fixed;
     always @* begin
-        next_up=selected; next_down=selected; lowest=0;
+        lowest=0;
         for(n=4;n>=0;n=n-1) begin
-            if(n>selected && capabilities[n]) next_up=n[2:0];
             if(capabilities[n]) lowest=n[2:0];
         end
-        for(n=0;n<5;n=n+1)
-            if(n<selected && capabilities[n]) next_down=n[2:0];
+        requested_fixed=0; requested_is_fixed=1;
+        case(requested_volts)
+            5: requested_fixed=0;
+            9: requested_fixed=1;
+            12: requested_fixed=2;
+            15: requested_fixed=3;
+            20: requested_fixed=4;
+            default: requested_is_fixed=0;
+        endcase
     end
+    wire fixed_request_usable=requested_is_fixed && capabilities[requested_fixed];
+    wire avs_request_usable=requested_volts>=15 && requested_volts<=28 && source_epr;
+    wire request_is_same=fixed_request_usable ? (!goal_avs && selected==requested_fixed) :
+        (goal_avs && avs_goal==requested_volts);
+    assign request_accepted=set_voltage && attached && contract_valid && !error &&
+        (fixed_request_usable || avs_request_usable);
     reg voltage_good;
     wire [7:0] biased_adc=measured_voltage+8'd3;
     always @* if(goal_avs) begin
@@ -270,21 +285,18 @@ module husb238a_control #(
                 end
                 default: begin end
             endcase
-            if(contract_valid && !error && (up_press ^ down_press)) begin
-                if(goal_avs && (down_press || avs_goal<28)) begin
-                    if(down_press && avs_goal==15) begin
-                        goal_avs<=0;
-                        goal<=capabilities[2] ? 3'd2 : capabilities[1] ? 3'd1 : 3'd0;
-                    end else avs_goal<=up_press ? avs_goal+1'b1 : avs_goal-1'b1;
-                    pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
-                end else if(!goal_avs && up_press && source_epr && selected>=3) begin
-                    goal_avs<=1; avs_goal<=fixed_volts(selected)+1'b1;
-                    epr_phase<=0;
-                    pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
-                end else if(!goal_avs && ((up_press && next_up!=selected) || (down_press && next_down!=selected))) begin
-                    goal<=up_press ? next_up : next_down;
-                    pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
+            if(request_accepted && !request_is_same) begin
+                // Prefer an advertised fixed PDO at that exact voltage. This
+                // keeps 20 V available on an EPR charger with an SPR-only cable.
+                if(fixed_request_usable) begin goal_avs<=0; goal<=requested_fixed; end
+                else begin
+                    goal_avs<=1; avs_goal<=requested_volts;
+                    if(!goal_avs) epr_phase<=0;
                 end
+                // Cached match belongs to the old goal. Invalidate it before
+                // evaluating an EPR-to-fixed transition at a nearby voltage.
+                contract_match<=0;
+                pending<=1; waiting<=0; stable_sample<=0; contract_valid<=0; timer<=0;
             end
         end
     end

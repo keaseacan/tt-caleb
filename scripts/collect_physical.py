@@ -86,9 +86,8 @@ the DRC result above is Magic DRC. Full-chip IR-drop signoff is outside this mac
 
 ## Functional verification and limits
 
-RTL integration and exact-production-clock tests pass. The routed netlist is
-also exercised with the production public-pin bench and
-GF180 functional cell models. See validation.md and the retained local test logs.
+Functional test outcomes must be checked separately from this physical report.
+See validation.md and the retained RTL and routed-gate logs for test evidence.
 These gate tests use no SDF. A timing-annotated Icarus trial encountered unsupported
 TIMINGCHECK entries and unmatched library timing paths; no timed-simulation pass
 is claimed. Setup/hold results above come from extracted OpenSTA analysis.

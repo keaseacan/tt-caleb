@@ -22,7 +22,10 @@
     "gf180mcu_fd_sc_mcu7t5v0__aoi22_2",
     "gf180mcu_fd_sc_mcu7t5v0__nor4_2",
     "gf180mcu_fd_sc_mcu7t5v0__oai211_2",
-    "gf180mcu_fd_sc_mcu7t5v0__aoi221_2"
+    "gf180mcu_fd_sc_mcu7t5v0__aoi221_2",
+    "gf180mcu_fd_sc_mcu7t5v0__nor2_2",
+    "gf180mcu_fd_sc_mcu7t5v0__aoi21_2",
+    "gf180mcu_fd_sc_mcu7t5v0__oai32_*"
   ],
   "MAX_FANOUT_CONSTRAINT": 6,
   "CTS_SINK_CLUSTERING_SIZE": 6,

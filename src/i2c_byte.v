@@ -69,7 +69,14 @@ module i2c_byte #(
                     1: begin scl_low <= 0; phase <= 2; end
                     2: begin
                         if (!sda_sync[1]) begin
-                            busy <= 0; done <= 1; error <= 1;
+                            // A reset can interrupt a slave-driven read bit.
+                            // In this single-master bus, clock out at most nine
+                            // bits until SDA releases, then issue a fresh START.
+                            if (bit_index==9) begin
+                                busy <= 0; done <= 1; error <= 1;
+                            end else begin
+                                bit_index<=bit_index+1'b1; phase<=0;
+                            end
                         end else begin sda_low <= 1; phase <= 3; end
                     end
                     3: begin scl_low <= 1; busy <= 0; done <= 1; end

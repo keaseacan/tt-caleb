@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-    BTN[UP / DOWN] --> ASIC[Tiny Tapeout: selection, checks, I2C]
+    BTN[DIP switches + APPLY] --> ASIC[Tiny Tapeout: selection, checks, I2C]
     ASIC <-->|3.3 V I2C| HUSB[HUSB238A: USB-C and PD engine]
     USB[USB-C charger] <-->|CC1 / CC2| HUSB
     USB -->|VBUS| POWER[Protected, current-limited load switch]
@@ -20,17 +20,17 @@ the reported contract and VBUS measurement before enabling the external load.
 The board is a connection specification, not a reviewed PCB or final BOM.
 This branch adds a 15..28 V EPR AVS candidate. See [AVS scope](avs-candidate.md).
 Components for a 20 V prototype need review before any 28 V test. The charger
-and cable must support EPR. Button/I2C/fault/load pins are unchanged. The display
-pins now provide a parallel voltage/status byte.
+and cable must support EPR. The DIP/APPLY interface uses the pinout below. The
+display pins provide a parallel voltage/status byte.
 
 ## ASIC pins
 
 | Pin | Signal | Connection |
 |---|---|---|
-| ui[0] | UP | Active-high button, external pull-down |
-| ui[1] | DOWN | Active-high button, external pull-down |
+| ui[0] | APPLY | Active-high button to 3.3 V, 10 kOhm pull-down |
+| ui[1] | Unused | Tie low |
 | ui[2] | HUSB_FAULT | HUSB238A FAULT/OUT2, active high at 3.3 V |
-| ui[7:3] | Unused | Defined logic levels |
+| ui[7:3] | TARGET_VOLTS[4:0] | DIP switches to 3.3 V, each with 10 kOhm pull-down; ui[3] is LSB |
 | uo[4:0] | VOLTS | Confirmed voltage as a binary integer; zero while LOAD_EN is low |
 | uo[5] | AVS | High for a qualified AVS contract with LOAD_EN high |
 | uo[6] | ERROR | Latched protocol or external fault |
@@ -40,8 +40,9 @@ pins now provide a parallel voltage/status byte.
 | uio[2] | INT_N | Optional interrupt connection; polling is used |
 | uio[3] | FAULT_N | Active-low external eFuse fault; pull up to 3.3 V |
 | uio[4] | LOAD_EN | Downstream switch enable, external pull-down |
-| uio[5] | READY | Same qualified enable condition as LOAD_EN |
-| uio[6:7] | Unused inputs | Defined logic levels |
+| uio[5] | READY | Qualified internal contract; accepts nonzero target, can be high while OFF |
+| uio[6] | REJECT | Last attempted target rejected |
+| uio[7] | ACK | Debounced APPLY captured, clears after debounced release |
 | clk | Clock | 10 MHz |
 | rst_n | Reset | Active low; hold for at least ten clock cycles |
 
@@ -49,6 +50,8 @@ The optional seven-segment driver was removed to fit AVS with stronger cells.
 A standalone numeric display needs external decoding; the devkit can read the
 parallel bits directly. All ASIC signals are 3.3 V logic with
 common ground. VBUS and high-voltage gate-drive nodes stay on the power board.
+
+See [DIP timing, encodings and handshake](avs-candidate.md#dip-switches-and-apply).
 
 ## HUSB238A wiring
 
@@ -91,7 +94,10 @@ The HUSB238A provides Rd internally; do not add duplicate CC pull-downs.
 - Raw HUSB_FAULT high or external FAULT_N low immediately gates LOAD_EN low.
   Fault latching uses synchronized samples. Detach/status changes are detected
   by polling, so their response is bounded by the poll/transaction interval.
-- A failed request leaves the load disconnected; reset or detach to recover.
+- A failed PD negotiation leaves the load disconnected; reset or detach to recover.
+  Invalid/unsupported/busy DIP captures set REJECT and leave the load off, but
+  the next valid APPLY can recover. OFF does not remove upstream VBUS. Reset
+  reapplies the DIP setting; use DIP=0 for an OFF restart.
   I2C communication failures latch until reset.
 
 Bring up from the carrier's stable 3.3 V supply first. A self-powered board

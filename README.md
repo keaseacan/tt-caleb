@@ -1,10 +1,10 @@
 # USB-PD voltage selector: EPR AVS candidate
 
-A hardware UP/DOWN controller for an external **HUSB238A**, targeting **one
-Tiny Tapeout GF180 tile**. No MCU firmware executes the button/voltage control.
+A hardware DIP-switch controller for an external **HUSB238A**, targeting **one
+Tiny Tapeout GF180 tile**. No MCU firmware executes the switch/voltage control.
 The HUSB238A runs the USB-C and USB-PD protocols.
 
-This branch adds a **15..28 V EPR AVS candidate**, with 1 V button steps.
+This branch adds a **15..28 V EPR AVS candidate**, with integer-voltage parallel input and an APPLY button.
 The previously submitted fixed-voltage build is commit `a4284be9`; this branch
 does not replace that submission. See [AVS scope](docs/avs-candidate.md).
 
@@ -14,13 +14,12 @@ interoperability with a real HUSB238A, charger, cable or power board. Read
 
 ## What it does
 
-- Starts by requesting 5 V, or the lowest usable advertised voltage.
-- UP/DOWN step through available fixed **5, 9, 12, 15 and 20 V** offers.
-  Missing offers and offers below 1 A are skipped; the ends do not wrap.
-- With an EPR-capable source, UP above a confirmed fixed 15/20 V contract
-  enters EPR and requests the next integer AVS voltage. AVS steps cover
-  **15..28 V**, request **1 A**, and saturate at 28 V. DOWN below AVS 15 V
-  first establishes a lower fixed contract, then exits EPR and reconfirms SPR.
+- Five DIP switches on ui[7:3] encode the target voltage; APPLY on ui[0] captures it.
+- Automatically captures the setting at startup/reattachment with the load off.
+- Prefers exact advertised fixed **5, 9, 12, 15 and 20 V** offers with >=1 A capacity.
+- Supports all integer **15..28 V** targets using EPR AVS at a requested **1 A**.
+- Code 0 means OFF. Invalid, unsupported and busy requests are acknowledged,
+  rejected and leave the load off; the next valid APPLY can recover.
 - Disables the external load during a requested voltage change.
 - Requires two consecutive checks of attachment, completed PD communication,
   idle AMS, matching contract, at least 1 A contract capacity, and measured
@@ -32,7 +31,7 @@ interoperability with a real HUSB238A, charger, cable or power board. Read
 
 To make room for AVS and stronger cells, this candidate replaces the optional
 seven-segment display driver with a parallel readout. It still operates from
-UP/DOWN buttons without a computer or MCU doing negotiation. The devkit can
+DIP switches and APPLY without a computer or MCU doing negotiation. The devkit can
 read the output bits; a standalone numeric display needs external decoding.
 
 For fixed offers the **1 A threshold is a capacity check**; the HUSB238A chooses
@@ -41,12 +40,62 @@ use an external current limiter. PPS, SPR AVS and voltages above 28 V are outsid
 this candidate's scope. A source advertising EPR but failing entry or AVS
 qualification leaves the load off and requires reset/detach to recover.
 
-Default clock is **10 MHz**, I2C is **100 kHz**, button debounce is **20 ms**,
+Default clock is **10 MHz**, I2C is **100 kHz**, APPLY debounce is **20 ms**,
 polling is approximately **10 ms**, and negotiation timeout is **1.2 s**.
-Buttons pressed during negotiation are ignored. Request rejection or an
-unconfirmed voltage leaves the load off and eventually reports an error.
+A nonzero APPLY during negotiation is rejected and leaves the load off.
+A PD negotiation failure or unconfirmed voltage eventually reports an error.
 Protocol/status faults clear after a detected detach; an I2C bus error requires
 reset. External fault latches clear on reset or a detected detach.
+
+## DIP switches and APPLY
+
+Five switches encode **integer volts** on **ui[7:3]**, with ui[3] the least
+significant bit. A separate active-high **APPLY button on ui[0]** captures the
+setting after 20 ms debounce. ui[1] is unused; tie it low. Changing switches
+alone does not change the requested voltage. No MCU or serial command is needed.
+
+| Target | ui[7:3], binary | Selection |
+|---|---|---|
+| OFF | 00000 | Disconnect downstream load; upstream VBUS may remain present |
+| 5 V | 00101 | Exact advertised fixed PDO |
+| 9 V | 01001 | Exact advertised fixed PDO |
+| 12 V | 01100 | Exact advertised fixed PDO |
+| 15 V | 01111 | Fixed PDO preferred, otherwise EPR AVS |
+| 20 V | 10100 | Fixed PDO preferred, otherwise EPR AVS |
+| 24 V | 11000 | EPR AVS |
+| 28 V | 11100 | EPR AVS |
+
+All integer targets **15..28 V** are selectable through AVS when the source
+advertises EPR; the source and cable must then pass EPR negotiation. Fixed
+5/9/12/15/20 V offers must advertise at least 1 A. Explicit targets do not
+silently fall back to a different voltage. Codes 1..4, 6..8, 10, 11, 13, 14 and
+29..31, unavailable offers, and nonzero APPLY while busy are rejected: no new
+PD command is issued, the load is disconnected, and REJECT goes high. A later
+valid APPLY recovers an input rejection without reset. A valid identical target
+does not renegotiate. APPLY=0 V always leaves the load off, including across a
+pending negotiation; it does not command the charger to zero volts.
+
+At reset or a detected reattachment, the ASIC first qualifies 5 V (or the lowest
+usable fixed offer) with the load disconnected, then automatically captures the
+DIP setting once. A boot setting of 24 V therefore does not briefly enable the
+load at 5 V. Boot OFF stays off. An invalid boot target sets REJECT and stays off.
+Reset is a restart, not OFF: it reapplies the current DIP setting.
+
+**READY (uio[5])** means an internal contract is qualified and a nonzero request
+can be accepted; it can be high while the load is OFF. **ACK (uio[7])** goes high
+when debounced APPLY is captured, including a rejected attempt, and clears after
+debounced release. **REJECT (uio[6])** records the last attempt; a valid/OFF
+attempt or reset clears it. An automatic startup capture also updates REJECT.
+Read REJECT when ACK is high. ACK confirms capture, not completion of negotiation.
+
+For switch wiring, connect each data switch to 3.3 V and add a 10 kOhm pull-down
+on each input. Use the same arrangement for APPLY. Set the switches at least
+1 ms before pressing APPLY and hold them through ACK. Release APPLY for at
+least 25 ms before another press. At boot, set switches before releasing reset
+and hold them until READY/LOAD_EN settles. The parallel data bus is a static
+bundled input qualified by the debounced strobe; it is not an asynchronous
+high-speed streaming interface. OFF uses the same debounce and is not an
+emergency-stop input. The separate raw fault inputs gate LOAD_EN immediately.
 
 ## Understanding the files
 
@@ -57,7 +106,7 @@ request -> verify -> enable load.
 
 | File | Purpose |
 |---|---|
-| `src/tt_um_caleb_pd_sink.v` | Pins, millisecond timer, buttons, parallel readout and final load guard |
+| `src/tt_um_caleb_pd_sink.v` | Pins, millisecond timer, DIP/APPLY handshake, parallel readout and final load guard |
 | `src/husb238a_control.v` | HUSB238A configuration, voltage selection, polling and confirmation |
 | `src/button_debounce.v` | Converts a bouncing physical button into one press pulse |
 | `src/i2c_register.v` | I2C register writes and reads with a repeated START |
